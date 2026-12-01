@@ -183,6 +183,7 @@ class WalkJumpArgs:
     diversity_width: float = 2.0
     diversity_deposit_every: int = 20
     diversity_bias_factor: float = 0.0
+    diversity_cv: str = ""
     M: float = 1.0
     save_trajectory: bool = True
     burn_in_steps: int = 0
@@ -1677,15 +1678,22 @@ def boltz_jump_cli():
 )
 @click.option(
     "--diversity_mode",
-    type=click.Choice(["none", "seed", "metad", "q_ratchet"]),
+    type=click.Choice(["none", "seed", "metad", "metad_dist", "q_ratchet"]),
     default="none",
-    help="Bias for the walk: repel from the seed, metadynamics in RMSD, or a ratchet on the fraction of "
-    "native contacts of final_structure (see wrappers/diversity.py).",
+    help="Bias for the walk: repel from the seed, metadynamics in RMSD or in the distances of --diversity_cv, "
+    "or a ratchet on the fraction of native contacts of final_structure (see wrappers/diversity.py).",
 )
+@click.option("--diversity_cv", type=str, default="",
+              help="Distances for metad_dist: 'group-group,...' with group = 'res[..res]:ATOM[+ATOM...]' "
+              "(1-based residue positions in the first chain; the distance is between group centroids), "
+              "e.g. '62:CA-154:CZ' or '60..64:CA-154:CG+CD1+CD2+CE1+CE2+CZ'.")
 @click.option("--diversity_height", type=float, default=1.0,
-              help="Hill height in kT per atom (seed, metad); ratchet stiffness k in kT per residue (q_ratchet).")
-@click.option("--diversity_width", type=float, default=2.0, help="Hill width, as RMSD in Angstrom.")
-@click.option("--diversity_deposit_every", type=int, default=20, help="Walk steps between hills (metad).")
+              help="Hill height in kT per atom (seed, metad) or for the whole system (metad_dist); "
+              "ratchet stiffness k in kT per residue (q_ratchet).")
+@click.option("--diversity_width", type=float, default=2.0,
+              help="Hill width in Angstrom: RMSD (seed, metad) or distance (metad_dist).")
+@click.option("--diversity_deposit_every", type=int, default=20,
+              help="Walk steps between hills (metad, metad_dist).")
 @click.option("--diversity_bias_factor", type=float, default=0.0,
               help="Well-tempered bias factor (>1 enables tempering; metad).")
 @click.option(
@@ -1771,6 +1779,7 @@ def predict_walk_jump(
     diversity_width: float = 2.0,
     diversity_deposit_every: int = 20,
     diversity_bias_factor: float = 0.0,
+    diversity_cv: str = "",
     use_full_diffusion: bool = False,
     num_diffusion_samples: Optional[int] = None,
     use_noised_seed: bool = False,
@@ -1852,6 +1861,9 @@ def predict_walk_jump(
             denoise_tag += f"_div=qratchet_k={diversity_height}"
         elif diversity_mode == "metad":
             denoise_tag += (f"_div=metad_h={diversity_height}_w={diversity_width}"
+                            f"_k={diversity_deposit_every}_bf={diversity_bias_factor}")
+        elif diversity_mode == "metad_dist":
+            denoise_tag += (f"_div=metaddist_h={diversity_height}_w={diversity_width}"
                             f"_k={diversity_deposit_every}_bf={diversity_bias_factor}")
         out_dir = out_dir / f"boltz_jump_results_s={walk_jump_sigma}_d={walk_jump_delta}_f={walk_jump_friction}{denoise_tag}_{data.stem}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1950,6 +1962,7 @@ def predict_walk_jump(
         diversity_width=diversity_width,
         diversity_deposit_every=diversity_deposit_every,
         diversity_bias_factor=diversity_bias_factor,
+        diversity_cv=diversity_cv,
     )
 
     model = Boltz2.load_from_checkpoint(
