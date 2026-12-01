@@ -43,6 +43,12 @@ MODELS = {
     "AlphaFlow MD Base": "alphaflow_md_base",
     "AlphaFlow MD Distilled": "alphaflow_md_distilled",
     "BioEmu": "bioemu",
+    # ablations and run-to-run variability (not table columns of their own)
+    "Boltz-2 (no MSA)": "boltz2_diffusion_empty_msa",
+    "Boltz-2 Jump (MSA, delta=1), replicate 2": "boltz2_jump_msa_d1_rep1",
+    "Boltz-2 Jump (MSA, delta=1), replicate 3": "boltz2_jump_msa_d1_rep2",
+    "Boltz-2 Walk-Denoise (MSA, delta=1, 10 denoising steps)": "boltz2_walk_denoise_n10",
+    "Boltz-2 Walk-Denoise (MSA, delta=1, 53 denoising steps)": "boltz2_walk_denoise_n53",
 }
 
 DATASETS = {"atlas": ("atlas_test_msa", "atlas_test.txt", "ATLAS_MSA_DIR"),

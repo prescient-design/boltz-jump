@@ -48,6 +48,13 @@ class Section:
             shutil.copy2(src, dst)
         self.rows.append({"file": str(rel), "note": note})
 
+    def add_config(self, src, rel_dir):
+        """Copy a boltz-jump YAML and every file it references (MSA, start/target structure) next to it."""
+        self.add(src, Path(rel_dir) / Path(src).name)
+        for ref in re.findall(r"(?:msa|pdb|cif):\s*(/\S+)", Path(src).read_text()):
+            if not (self.root / rel_dir / Path(ref).name).exists():
+                self.add(ref, Path(rel_dir) / Path(ref).name, "input referenced by a config")
+
     def add_predictions(self, run_glob, rel_dir, note=""):
         """Copy <id>_model_0.{cif,xtc} from every boltz-jump output matching run_glob."""
         xtcs = sorted(glob.glob(f"{run_glob}/boltz_jump_results_*/predictions/*/*_model_0.xtc"))
@@ -107,8 +114,8 @@ def stage_folding(out, hdx_dir, trpcage_dir):
     for mode in ("folding", "unfolding"):
         for seed in sorted((trpcage_dir / mode).glob("seed*")):
             s.add_predictions(seed, Path("trpcage") / mode / seed.name, f"trpcage {mode}")
-    for f in sorted((trpcage_dir / "configs").glob("*")):
-        s.add(f, Path("trpcage/configs") / f.name)
+    for f in sorted((trpcage_dir / "configs").glob("*.yaml")):
+        s.add_config(f, "trpcage/configs")
     s.add(trpcage_dir / "tasks.tsv", "trpcage/tasks.tsv")
     for prot in ("1ubq", "1pga"):
         for cond in FOLD_CONDITIONS:
@@ -119,7 +126,7 @@ def stage_folding(out, hdx_dir, trpcage_dir):
         for f in sorted((hdx_dir / "starts").glob(f"{prot}_unfolded*")):
             s.add(f, Path(prot) / "starts" / f.name)
         for f in sorted((hdx_dir / "configs").glob(f"{prot}_fold_*.yaml")):
-            s.add(f, Path(prot) / "configs" / f.name)
+            s.add_config(f, Path(prot) / "configs")
     for f in ("tasks_folding.tsv", "tasks_guided_sweep.tsv"):
         s.add(hdx_dir / f, f)
     s.finish(FOLDING_README)
@@ -210,7 +217,8 @@ FOLDING_README = """\
 
 Code: https://github.com/prescient-design/boltz-jump (`scripts/hdx/`).
 Each run is `<id>_model_0.xtc` (denoised walk-jump trajectory) with its
-`<id>_model_0.cif` topology.
+`<id>_model_0.cif` topology. `configs/` holds the boltz-jump inputs together with
+the files they reference (start and target structures, MSAs), by file name.
 
 ## Trp-cage (`trpcage/`, PDB 1L2Y, no MSA)
 
