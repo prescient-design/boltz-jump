@@ -203,24 +203,25 @@ def trpcage(out_dir, runs):
 
 
 def abl_dfg(out):
+    """DFG distances: one panel per sample set, both reference states marked on each."""
     df = pd.read_csv(ROOT / "figures" / "abl_kinase" / "abl_dfg.csv")
-    fig, ax = plt.subplots(figsize=(WIDTH / 2, 2.8))
-    style(ax, grid="both")
-    g = df[df.set == "Boltz-2 diffusion"]
-    ax.scatter(g.D1, g.D2, s=10, color=ORANGE, alpha=0.85, edgecolor=SURFACE, lw=0.3, zorder=4,
-               label=f"Boltz-2 diffusion ({len(g)} samples)")
-    for label, color in [("Boltz-Jump from active", BLUE), ("Boltz-Jump from inactive", AQUA)]:
-        g = df[df.set == label]
-        ax.scatter(g.D1, g.D2, s=2.5, color=color, alpha=0.35, lw=0, zorder=3, label=f"{label} ({len(g)} frames)")
-    for label, marker in [("active (6XR6)", "*"), ("inactive I1 (6XR7)", "P")]:
-        g = df[df.set == label]
-        ax.scatter(g.D1, g.D2, s=70, marker=marker, color=INK, edgecolor=SURFACE, lw=0.6, zorder=5, label=label)
-    ax.set_xlabel("D1: αC-Glu+4 Cα – DFG-Phe Cζ (Å)", color=INK2)
-    ax.set_ylabel("D2: β3-Lys Cα – DFG-Phe Cζ (Å)", color=INK2)
-    leg = ax.legend(loc="upper right", frameon=True, facecolor=SURFACE, edgecolor=GRID, framealpha=1, fontsize=6,
-                    labelcolor=INK2, markerscale=0.9, borderpad=0.4)
-    for hnd in leg.legend_handles:
-        hnd.set_alpha(1)
+    sets = [("Boltz-2 diffusion", "Boltz-2 diffusion", ORANGE, 12, 0.85),
+            ("Boltz-Jump from active", "Boltz-Jump from active (6XR6)", BLUE, 3, 0.4),
+            ("Boltz-Jump from inactive", "Boltz-Jump from inactive (6XR7)", AQUA, 3, 0.4)]
+    fig, axes = plt.subplots(1, 3, figsize=(WIDTH, 2.45), sharex=True, sharey=True)
+    for ax, letter, (key, title, color, size, alpha) in zip(axes, "abc", sets):
+        style(ax, grid="both")
+        g = df[df.set == key]
+        ax.scatter(g.D1, g.D2, s=size, color=color, alpha=alpha, lw=0, zorder=3)
+        for label, marker in [("active (6XR6)", "*"), ("inactive I1 (6XR7)", "P")]:
+            r = df[df.set == label]
+            ax.scatter(r.D1, r.D2, s=60, marker=marker, color=INK, edgecolor=SURFACE, lw=0.6, zorder=5, label=label)
+        ax.set_title(f"$\\bf{{({letter})}}$  {title}", color=INK, loc="left", fontsize=7.5)
+        ax.set_xlabel("D1 (Å)", color=INK2)
+    axes[0].set_ylabel("D2 (Å)", color=INK2)
+    h_, l_ = axes[0].get_legend_handles_labels()
+    fig.legend(h_, l_, loc="upper center", ncol=2, frameon=False, labelcolor=INK2, bbox_to_anchor=(0.5, 1.08))
+    fig.tight_layout()
     save(fig, out)
 
 
