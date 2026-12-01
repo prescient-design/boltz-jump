@@ -6,7 +6,7 @@ scripts/hdx/, scripts/eval/abl_dfg.py), but sized for a 7-inch text width, saved
 as PDF, and without titles or caption text (those belong in the LaTeX caption).
 Panel letters are added where a figure has several panels.
 
-    figures/paper/hdx.pdf                Start2Fold STRONG > MEDIUM AUC gain over the crystal, per protein
+    figures/paper/hdx.pdf                Start2Fold STRONG > MEDIUM AUC per protein, crystal vs ensemble
     figures/paper/ligand_refinement.pdf  ligand RMSD CDFs, seed vs walk-jump: (a) Runs N' Poses, (b) PoseBusters
     figures/paper/guidance_sweep.pdf     native contacts Q vs step at several guidance weights
     figures/paper/folding_from_coil.pdf  unguided runs from random coil vs native
@@ -74,25 +74,30 @@ def save(fig, out):
 
 
 def hdx(out, hdx_dir):
+    """Per-protein STRONG > MEDIUM AUC: crystal structure (x) vs ensemble (y), one panel per ensemble."""
     s2f = Path(hdx_dir) / "start2fold"
-    series = []
-    for name, label, color in [("native", "Boltz-Jump", BLUE), ("repel_h0.15", "Boltz-Jump +\nRMSD diversity", AQUA)]:
-        d = pd.read_csv(s2f / f"benchmark_{name}_vs_static.csv")
-        per = d.dropna(subset=["strong_vs_medium_gain"]).groupby("uniprot")["strong_vs_medium_gain"].mean()
-        series.append((label, color, per))
-    fig, ax = plt.subplots(figsize=(WIDTH / 2 + 0.3, 1.9))
-    style(ax, grid="x")
-    for k, (label, color, per) in enumerate(series):
-        v = np.sort(per.values)
-        ax.scatter(v, k + np.linspace(-0.22, 0.22, len(v)), s=14, color=color, edgecolor=SURFACE, lw=0.5, zorder=3)
-        ax.text(0.47, k, f"{int((v > 0).sum())}/{len(v)} better\nmean {v.mean():+.3f}", va="center", ha="right",
-                color=INK2, fontsize=7)
-    ax.axvline(0, color=MUTED, lw=0.6)
-    ax.set_yticks(range(len(series)))
-    ax.set_yticklabels([s[0] for s in series], color=INK2)
-    ax.set_ylim(-0.5, len(series) - 0.5)
-    ax.set_xlim(-0.3, 0.48)
-    ax.set_xlabel("AUC gain over the crystal structure", color=INK2)
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH * 0.62, 2.35), sharex=True, sharey=True)
+    for ax, letter, (name, label, color) in zip(axes, "ab", [("native", "Boltz-Jump", BLUE),
+                                                             ("repel_h0.15", "Boltz-Jump + RMSD diversity", AQUA)]):
+        d = pd.read_csv(s2f / f"benchmark_{name}_vs_static.csv").dropna(subset=["strong_vs_medium_gain"])
+        # entries of one protein (UniProt id) averaged, as for the reported numbers
+        per = d.groupby("uniprot")[["strong_vs_medium_static", "strong_vs_medium_wj"]].mean()
+        x, y = per.strong_vs_medium_static.values, per.strong_vs_medium_wj.values
+        style(ax, grid="both")
+        lim = (0.3, 1.0)
+        ax.plot(lim, lim, color=MUTED, lw=0.6, zorder=1)
+        ax.axhline(0.5, color=GRID, lw=0.8, ls="--", zorder=1)
+        ax.axvline(0.5, color=GRID, lw=0.8, ls="--", zorder=1)
+        ax.scatter(x, y, s=16, color=color, edgecolor=SURFACE, lw=0.5, zorder=3)
+        ax.text(0.97, 0.04, f"{int((y > x).sum())}/{len(x)} above diagonal\nmean {x.mean():.2f} → {y.mean():.2f}",
+                transform=ax.transAxes, ha="right", va="bottom", color=INK2, fontsize=7)
+        ax.set_xlim(*lim)
+        ax.set_ylim(*lim)
+        ax.set_aspect("equal")
+        ax.set_title(f"$\\bf{{({letter})}}$  {label}", color=INK, loc="left")
+        ax.set_xlabel("AUC, crystal structure", color=INK2)
+    axes[0].set_ylabel("AUC, ensemble", color=INK2)
+    fig.tight_layout()
     save(fig, out)
 
 
