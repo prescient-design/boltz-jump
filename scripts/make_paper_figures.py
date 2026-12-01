@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Paper versions of the HDX, ligand-refinement, folding and Abl kinase figures.
+
+Same data and colours as the talk figures (make_talk_figures.py and the scripts in
+scripts/hdx/, scripts/eval/abl_dfg.py), but sized for a 7-inch text width, saved
+as PDF, and without titles or caption text (those belong in the LaTeX caption).
+Panel letters are added where a figure has several panels.
+
+    figures/paper/hdx.pdf                Start2Fold STRONG > MEDIUM AUC gain over the crystal, per protein
+    figures/paper/ligand_refinement.pdf  rescue rate vs seed distance: (a) Runs N' Poses, (b) PoseBusters
+    figures/paper/guidance_sweep.pdf     native contacts Q vs step at several guidance weights
+    figures/paper/folding_from_coil.pdf  unguided runs from random coil vs native
+    figures/paper/trpcage_{folding,unfolding}_strip.pdf, trpcage_rmsd.pdf
+    figures/paper/abl_dfg.pdf            DFG distances of every Abl kinase sample
+
+The trpcage, folding_from_coil and abl_dfg panels reuse renders/tables written by
+trpcage_figures.py, folding_from_coil_figure.py and abl_dfg.py into figures/;
+rerun those first if the runs change. Pose figures: make_pose_figure.py --paper.
+
+Usage:
+    python scripts/make_paper_figures.py --hdx_dir $HDX_DIR --docking_dir $DOCKING_DIR --trpcage_runs $TRPCAGE_RUNS
+"""
+
+import argparse
+import glob
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.image as mpimg
+import matplotlib.pyplot as plt
+import mdtraj as md
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts" / "hdx"))
+from folding_from_coil_figure import ROWS as COIL_ROWS  # noqa: E402
+from plot_guidance_sweep import PROTEINS, RAMP, WEIGHTS, native_contacts, q_curve  # noqa: E402
+from trpcage_figures import FRAMES, NATIVE, load  # noqa: E402
+
+plt.rcParams.update({"font.size": 8, "axes.labelsize": 8, "axes.titlesize": 8, "legend.fontsize": 7,
+                     "xtick.labelsize": 7, "ytick.labelsize": 7, "pdf.fonttype": 42, "font.family": "DejaVu Sans"})
+INK, INK2, MUTED, SURFACE, GRID = "#0b0b0b", "#52514e", "#8a8984", "#ffffff", "#e6e5e0"
+BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
+WIDTH = 7.0
+
+
+def style(ax, grid="y"):
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(MUTED)
+        ax.spines[side].set_linewidth(0.6)
+    ax.tick_params(colors=INK2, width=0.6)
+    if grid:
+        ax.grid(axis=grid, color=GRID, lw=0.5)
+    ax.set_axisbelow(True)
+
+
+def panel_letter(ax, letter, x=-0.12, y=1.04):
+    ax.text(x, y, f"({letter})", transform=ax.transAxes, fontsize=9, fontweight="bold", color=INK, va="bottom")
+
+
+def save(fig, out):
+    fig.savefig(out, bbox_inches="tight", facecolor=SURFACE, dpi=300)
+    preview = out.parent / "preview" / f"{out.stem}.png"  # for a quick look without a PDF viewer
+    preview.parent.mkdir(exist_ok=True)
+    fig.savefig(preview, bbox_inches="tight", facecolor=SURFACE, dpi=200)
+    plt.close(fig)
+    print(f"-> {out}")
+
+
+def hdx(out, hdx_dir):
+    s2f = Path(hdx_dir) / "start2fold"
+    series = []
+    for name, label, color in [("native", "Boltz-Jump", BLUE), ("repel_h0.15", "Boltz-Jump +\nRMSD diversity", AQUA)]:
+        d = pd.read_csv(s2f / f"benchmark_{name}_vs_static.csv")
+        per = d.dropna(subset=["strong_vs_medium_gain"]).groupby("uniprot")["strong_vs_medium_gain"].mean()
+        series.append((label, color, per))
+    fig, ax = plt.subplots(figsize=(WIDTH / 2 + 0.3, 1.9))
+    style(ax, grid="x")
+    for k, (label, color, per) in enumerate(series):
+        v = np.sort(per.values)
+        ax.scatter(v, k + np.linspace(-0.22, 0.22, len(v)), s=14, color=color, edgecolor=SURFACE, lw=0.5, zorder=3)
+        ax.text(0.47, k, f"{int((v > 0).sum())}/{len(v)} better\nmean {v.mean():+.3f}", va="center", ha="right",
+                color=INK2, fontsize=7)
+    ax.axvline(0, color=MUTED, lw=0.6)
+    ax.set_yticks(range(len(series)))
+    ax.set_yticklabels([s[0] for s in series], color=INK2)
+    ax.set_ylim(-0.5, len(series) - 0.5)
+    ax.set_xlim(-0.3, 0.48)
+    ax.set_xlabel("AUC gain over the crystal structure", color=INK2)
+    save(fig, out)
+
+
+def ligand(out, docking_dir):
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH * 0.66, 2.0), sharey=True)
+    for ax, letter, (ds, title) in zip(axes, "ab", [("runs_n_poses", "Runs N' Poses"), ("posebusters", "PoseBusters")]):
+        t = pd.read_csv(Path(docking_dir) / ds / "analysis" / "targets.csv")
+        t = t[t.sigma == 4.0].dropna(subset=["best_ideal_rmsd"])
+        seed, best = t.best_start_lig_rmsd.values, t.best_ideal_rmsd.values
+        style(ax)
+        bands = [("< 4 Å", seed < 4), ("4–7 Å", (seed >= 4) & (seed < 7)), ("> 7 Å", seed >= 7)]
+        for k, (_, m) in enumerate(bands):
+            n, ok = int(m.sum()), int((best[m] < 2).sum())
+            ax.bar(k, ok / n if n else 0, 0.6, color=BLUE, zorder=2)
+            ax.text(k, (ok / n if n else 0) + 0.02, f"{ok}/{n}", ha="center", color=INK2, fontsize=7)
+        ax.set_xticks(range(3))
+        ax.set_xticklabels([b for b, _ in bands], color=INK2)
+        ax.set_ylim(0, 0.9)
+        ax.set_title(f"$\\bf{{({letter})}}$  {title}: {int((best < 2).sum())}/{len(best)} rescued", color=INK, loc="left")
+        ax.set_xlabel("best co-folded seed: ligand RMSD", color=INK2)
+    axes[0].set_ylabel("fraction rescued (< 2 Å)", color=INK2)
+    fig.tight_layout()
+    save(fig, out)
+
+
+def guidance_sweep(out, hdx_dir, stride=10):
+    h = Path(hdx_dir)
+    fig, axes = plt.subplots(1, len(PROTEINS), figsize=(WIDTH, 2.2), sharey=True)
+    for ax, letter, (p, title) in zip(axes, "ab", PROTEINS):
+        ref = md.load(str(h / "structures" / f"{p}.cif"))
+        ii, jj, d0 = native_contacts(ref.atom_slice(ref.topology.select("protein")))
+        style(ax)
+        for cond, color, label, ls in ([("unguided", MUTED, "unguided", "--")]
+                                       + [(f"guided_w{w}", c, f"weight {w}", "-") for w, c in zip(WEIGHTS, RAMP)]):
+            files = sorted(glob.glob(str(h / f"runs_fold_{p}" / cond / "start*" / "boltz_jump_results_*"
+                                         / "predictions" / "*" / "*_model_0.xtc")))
+            curves = [q_curve(f, ii, jj, d0, stride) for f in files]
+            n = min(len(q) for q, _ in curves)
+            ax.plot(curves[0][1][:n], np.median(np.stack([c[0][:n] for c in curves]), axis=0), color=color, lw=1.1,
+                    ls=ls, label=label)
+        ax.set_title(title, color=INK, loc="left")
+        ax.set_xlabel("walk-jump step", color=INK2)
+        panel_letter(ax, letter, x=-0.1)
+    axes[0].set_ylabel("native contacts Q\n(median of 3 starts)", color=INK2)
+    axes[0].set_ylim(0, 1)
+    h_, l_ = axes[0].get_legend_handles_labels()
+    fig.legend(h_, l_, loc="upper center", ncol=6, frameon=False, labelcolor=INK2, bbox_to_anchor=(0.5, 1.08),
+               handlelength=1.8)
+    fig.tight_layout()
+    save(fig, out)
+
+
+def folding_from_coil(out):
+    d = ROOT / "figures" / "folding"
+    fig, axes = plt.subplots(2, 4, figsize=(WIDTH, 4.2))
+    for r, (pdb, title, labels) in enumerate(COIL_ROWS):
+        for c, (tag, label) in enumerate(zip(["start", "bestQ", "final", "native"], labels)):
+            ax = axes[r, c]
+            ax.imshow(mpimg.imread(d / f"{pdb}_{tag}.png"))
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for s in ax.spines.values():
+                s.set_visible(False)
+            ax.set_title(label, color=INK2, fontsize=7)
+        axes[r, 0].set_ylabel(title, color=INK, fontsize=8)
+    fig.tight_layout(h_pad=1.5)
+    save(fig, out)
+
+
+def trpcage(out_dir, runs):
+    native = md.load(str(NATIVE))
+    shown = {"folding": 1, "unfolding": 2}  # the seeds rendered by trpcage_figures.py
+    traces = {}
+    for kind in shown:
+        traces[kind] = {}
+        for path in sorted(glob.glob(f"{runs}/{kind}/seed*/boltz_jump_results_*/predictions/*/*_model_0.xtc")):
+            traces[kind][int(path.split(f"/{kind}/seed")[1].split("/")[0])] = load(path, native)[1]
+        fig, axes = plt.subplots(1, len(FRAMES), figsize=(WIDTH, 1.5))
+        for ax, i in zip(axes, FRAMES):
+            ax.imshow(mpimg.imread(ROOT / "figures" / "folding" / "trpcage" / f"trpcage_{kind}_frame_{i:04d}.png"))
+            ax.axis("off")
+            ax.set_title(f"step {i}\n{traces[kind][shown[kind]][i]:.1f} Å", color=INK2, fontsize=7)
+        fig.tight_layout(w_pad=0.2)
+        save(fig, out_dir / f"trpcage_{kind}_strip.pdf")
+
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 1.9), sharey=True)
+    for ax, letter, (kind, color, title) in zip(axes, "ab", [("folding", BLUE, "Folding from an extended chain, no guidance"),
+                                                             ("unfolding", ORANGE, "Unfolding with guidance")]):
+        style(ax)
+        for seed, r in sorted(traces[kind].items()):
+            main = seed == shown[kind]
+            ax.plot(r, color=color if main else MUTED, lw=1.0 if main else 0.6, alpha=1.0 if main else 0.6,
+                    zorder=3 if main else 2)
+        ax.set_title(title, color=INK, loc="left")
+        ax.set_xlabel("walk-jump step", color=INK2)
+        panel_letter(ax, letter, x=-0.1)
+    axes[0].set_ylabel("Cα RMSD to native (Å)", color=INK2)
+    fig.tight_layout()
+    save(fig, out_dir / "trpcage_rmsd.pdf")
+
+
+def abl_dfg(out):
+    df = pd.read_csv(ROOT / "figures" / "abl_kinase" / "abl_dfg.csv")
+    fig, ax = plt.subplots(figsize=(WIDTH / 2, 2.8))
+    style(ax, grid="both")
+    g = df[df.set == "Boltz-2 diffusion"]
+    ax.scatter(g.D1, g.D2, s=10, color=ORANGE, alpha=0.85, edgecolor=SURFACE, lw=0.3, zorder=4,
+               label=f"Boltz-2 diffusion ({len(g)} samples)")
+    for label, color in [("Boltz-Jump from active", BLUE), ("Boltz-Jump from inactive", AQUA)]:
+        g = df[df.set == label]
+        ax.scatter(g.D1, g.D2, s=2.5, color=color, alpha=0.35, lw=0, zorder=3, label=f"{label} ({len(g)} frames)")
+    for label, marker in [("active (6XR6)", "*"), ("inactive I1 (6XR7)", "P")]:
+        g = df[df.set == label]
+        ax.scatter(g.D1, g.D2, s=70, marker=marker, color=INK, edgecolor=SURFACE, lw=0.6, zorder=5, label=label)
+    ax.set_xlabel("D1: αC-Glu+4 Cα – DFG-Phe Cζ (Å)", color=INK2)
+    ax.set_ylabel("D2: β3-Lys Cα – DFG-Phe Cζ (Å)", color=INK2)
+    leg = ax.legend(loc="upper right", frameon=True, facecolor=SURFACE, edgecolor=GRID, framealpha=1, fontsize=6,
+                    labelcolor=INK2, markerscale=0.9, borderpad=0.4)
+    for hnd in leg.legend_handles:
+        hnd.set_alpha(1)
+    save(fig, out)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--hdx_dir", required=True)
+    parser.add_argument("--docking_dir", required=True)
+    parser.add_argument("--trpcage_runs", required=True)
+    args = parser.parse_args()
+    out = ROOT / "figures" / "paper"
+    out.mkdir(parents=True, exist_ok=True)
+    hdx(out / "hdx.pdf", args.hdx_dir)
+    ligand(out / "ligand_refinement.pdf", args.docking_dir)
+    guidance_sweep(out / "guidance_sweep.pdf", args.hdx_dir)
+    folding_from_coil(out / "folding_from_coil.pdf")
+    trpcage(out, args.trpcage_runs)
+    abl_dfg(out / "abl_dfg.pdf")
+
+
+if __name__ == "__main__":
+    main()

@@ -38,6 +38,8 @@ def main():
     parser.add_argument("--title", required=True)
     parser.add_argument("--pymol", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--paper", action="store_true",
+                        help="7-inch width, no suptitle or caption text (they go in the LaTeX caption)")
     args = parser.parse_args()
     info = json.load(open(Path(args.pose_dir) / "poses.json"))
     pml = Path(__file__).with_name("render_pose_figure.pml")
@@ -50,18 +52,27 @@ def main():
     box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
     panels = [p.crop(box) for p in panels]
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 6.0), facecolor="white")
+    paper = args.paper
+    if paper:
+        plt.rcParams.update({"pdf.fonttype": 42})
+    fs = (8, 7) if paper else (18, 15)  # panel titles, legend
+    fig, axes = plt.subplots(1, 2, figsize=(7, 3.4) if paper else (12, 6.0), facecolor="white")
     titles = [(f"Co-folded seed (Boltz-2): {info['seed_lig_rmsd']:.1f} Å", SEED),
               (f"Boltz-Jump: {info['walkjump_rmsd']:.1f} Å", WALKJUMP)]
     for ax, img, (title, color) in zip(axes, panels, titles):
         ax.imshow(img)
         ax.axis("off")
-        ax.set_title(title, color=INK, fontsize=18)
-    handles = [Line2D([], [], color=CRYSTAL, lw=6, alpha=0.65, label="crystal pose"),
-               Line2D([], [], color=SEED, lw=6, label="co-folded seed"),
-               Line2D([], [], color=WALKJUMP, lw=6, label="Boltz-Jump (best of 200 frames)")]
-    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=15, labelcolor=INK2,
+        ax.set_title(title, color=INK, fontsize=fs[0])
+    handles = [Line2D([], [], color=CRYSTAL, lw=fs[1] / 2.5, alpha=0.65, label="crystal pose"),
+               Line2D([], [], color=SEED, lw=fs[1] / 2.5, label="co-folded seed"),
+               Line2D([], [], color=WALKJUMP, lw=fs[1] / 2.5, label="Boltz-Jump (best of 200 frames)")]
+    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=fs[1], labelcolor=INK2,
                bbox_to_anchor=(0.5, -0.02))
+    if paper:
+        fig.tight_layout(rect=(0, 0.06, 1, 1))
+        fig.savefig(args.out, dpi=300, bbox_inches="tight", facecolor="white")
+        print(f"-> {args.out}")
+        return
     fig.suptitle(args.title, color=INK, fontsize=20, y=0.99)
     fig.text(0.5, -0.07, f"Ligand RMSD to the crystal pose after pocket superposition. Walk-jump from this seed, "
              f"σ = {info['sigma']} Å, frame {info['frame']} of {info['n_frames']}; protein (cartoon) from that frame.",
