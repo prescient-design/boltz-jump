@@ -7,7 +7,7 @@ as PDF, and without titles or caption text (those belong in the LaTeX caption).
 Panel letters are added where a figure has several panels.
 
     figures/paper/hdx.pdf                Start2Fold STRONG > MEDIUM AUC gain over the crystal, per protein
-    figures/paper/ligand_refinement.pdf  rescue rate vs seed distance: (a) Runs N' Poses, (b) PoseBusters
+    figures/paper/ligand_refinement.pdf  ligand RMSD CDFs, seed vs walk-jump: (a) Runs N' Poses, (b) PoseBusters
     figures/paper/guidance_sweep.pdf     native contacts Q vs step at several guidance weights
     figures/paper/folding_from_coil.pdf  unguided runs from random coil vs native
     figures/paper/trpcage_{folding,unfolding}_strip.pdf, trpcage_rmsd.pdf
@@ -96,24 +96,27 @@ def hdx(out, hdx_dir):
     save(fig, out)
 
 
-def ligand(out, docking_dir):
-    fig, axes = plt.subplots(1, 2, figsize=(WIDTH * 0.66, 2.0), sharey=True)
+def ligand(out, docking_dir, xmax=12):
+    """Cumulative fraction of targets with ligand RMSD below x: seed vs walk-jump (oracle and medoid pick)."""
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.3), sharey=True)
     for ax, letter, (ds, title) in zip(axes, "ab", [("runs_n_poses", "Runs N' Poses"), ("posebusters", "PoseBusters")]):
         t = pd.read_csv(Path(docking_dir) / ds / "analysis" / "targets.csv")
         t = t[t.sigma == 4.0].dropna(subset=["best_ideal_rmsd"])
-        seed, best = t.best_start_lig_rmsd.values, t.best_ideal_rmsd.values
-        style(ax)
-        bands = [("< 4 Å", seed < 4), ("4–7 Å", (seed >= 4) & (seed < 7)), ("> 7 Å", seed >= 7)]
-        for k, (_, m) in enumerate(bands):
-            n, ok = int(m.sum()), int((best[m] < 2).sum())
-            ax.bar(k, ok / n if n else 0, 0.6, color=BLUE, zorder=2)
-            ax.text(k, (ok / n if n else 0) + 0.02, f"{ok}/{n}", ha="center", color=INK2, fontsize=7)
-        ax.set_xticks(range(3))
-        ax.set_xticklabels([b for b, _ in bands], color=INK2)
-        ax.set_ylim(0, 0.9)
-        ax.set_title(f"$\\bf{{({letter})}}$  {title}: {int((best < 2).sum())}/{len(best)} rescued", color=INK, loc="left")
-        ax.set_xlabel("best co-folded seed: ligand RMSD", color=INK2)
-    axes[0].set_ylabel("fraction rescued (< 2 Å)", color=INK2)
+        style(ax, grid="both")
+        x = np.linspace(0, xmax, 600)
+        for col, label, color, ls in [("best_start_lig_rmsd", "co-folded seed (best of 5)", ORANGE, "-"),
+                                      ("best_ideal_rmsd", "Boltz-Jump, best frame (oracle)", BLUE, "-"),
+                                      ("medoid_rmsd", "Boltz-Jump, medoid frame", BLUE, "--")]:
+            v = t[col].values
+            ax.plot(x, (v[None] <= x[:, None]).mean(1), color=color, ls=ls, lw=1.2, label=label)
+        ax.axvline(2, color=MUTED, lw=0.6, ls=":")
+        ax.set_xlim(0, xmax)
+        ax.set_ylim(0, 1)
+        ax.set_title(f"$\\bf{{({letter})}}$  {title} ({len(t)} targets)", color=INK, loc="left")
+        ax.set_xlabel("ligand RMSD to the crystal pose (Å)", color=INK2)
+    axes[0].set_ylabel("fraction of targets", color=INK2)
+    h_, l_ = axes[0].get_legend_handles_labels()
+    fig.legend(h_, l_, loc="upper center", ncol=3, frameon=False, labelcolor=INK2, bbox_to_anchor=(0.5, 1.07))
     fig.tight_layout()
     save(fig, out)
 
