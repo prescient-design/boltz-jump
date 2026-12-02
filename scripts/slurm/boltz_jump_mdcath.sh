@@ -42,11 +42,13 @@ echo "Processing config ${SLURM_ARRAY_TASK_ID}/${TOTAL_CONFIGS}: ${CONFIG_FILE}"
 
 # Run boltz-jump predict for this specific config
 CMD="boltz-jump predict ${CONFIG_FILE} --no_kernels --override --walk_jump_steps 100 --out_dir ${OUT_DIR}"
-echo "Running command: ${CMD}"
 
 # Run the command
-# Optional: SEED=<int> makes the run reproducible; RUN_TAG=<suffix> writes to a separate results directory.
+# Optional: SEED=<int> makes the run reproducible; RUN_TAG=<suffix> writes to a separate results directory;
+# METHOD=<name> sets Boltz-2's method conditioning (boltz-jump default md; e.g. x-ray_diffraction).
 [ -n "${SEED:-}" ] && CMD="${CMD} --seed ${SEED}"
+[ -n "${METHOD:-}" ] && CMD="${CMD} --method ${METHOD}"
+echo "Running command: ${CMD}"
 if ${CMD}; then
     echo "Successfully processed ${CONFIG_BASENAME}"
 else
