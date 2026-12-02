@@ -895,6 +895,7 @@ def format_model_name(model: str) -> str:
         'boltz2_walk_denoise_n10': 'Boltz-2 Walk-Denoise (MSA, δ=1, N=10)',
         'boltz2_walk_denoise_n53': 'Boltz-2 Walk-Denoise (MSA, δ=1, N=53)',
         'boltz2_full_msa_method_md': 'Boltz-2 Full MSA (MD)',
+        'boltz2_jump_msa_d1_method_xray': 'Boltz-2 Jump (MSA, δ=1, X-ray)',
     }.get(model, model)
 
 def main():
@@ -948,6 +949,7 @@ def main():
         'Boltz-2 Walk-Denoise (MSA, δ=1, N=10)',
         'Boltz-2 Walk-Denoise (MSA, δ=1, N=53)',
         'Boltz-2 Full MSA (MD)',
+        'Boltz-2 Jump (MSA, δ=1, X-ray)',
     ]
 
     # Load all analysis files using directory structure
