@@ -93,7 +93,8 @@ def coverage_figure(out):
                ("foldswitching", "Fold switching"), ("membranetransporters", "Membrane transporters")]
     methods = [("diffusion_100", "Boltz-2 diffusion, 100 samples"),
                ("diffusion_10", "Boltz-2 diffusion, 10 samples"),
-               ("msa_boltz2init_d2_1000", "Walk-jump, 1000 steps")]
+               ("msa_boltz2init_d2_1000", "Walk-jump, 1000 steps (MD cond.)"),
+               ("msa_boltz2init_d2_1000_xray", "Walk-jump, 1000 steps (X-ray cond.)")]
     rows = []
     for key, label in subsets:
         frames = [pd.read_csv(HERE / "eval_kabsch" / m / f"{key}.csv")[["system_id", "best_frac", "alt_frac"]]
@@ -109,12 +110,13 @@ def coverage_figure(out):
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True, facecolor=SURFACE)
     ylabels = [f"{s} (n={df[df.subset == s].n.iloc[0]})" for _, s in subsets]
     y = np.arange(len(subsets))[::-1]
-    offsets = [0.2, 0.0, -0.2]
+    offsets = [0.27, 0.09, -0.09, -0.27]
+    colors = CATEGORICAL + ["#0b6b47"]  # walk-jump with X-ray conditioning: darker step of the walk-jump green
     for ax, metric, title in [(axes[0], "best", "Best-matched state"), (axes[1], "alt", "Alternate state")]:
         style(ax)
         ax.grid(axis="x", color=GRID, linewidth=0.8)
         ax.grid(axis="y", visible=False)
-        for (_, mlabel), c, off in zip(methods, CATEGORICAL, offsets):
+        for (_, mlabel), c, off in zip(methods, colors, offsets):
             v = [df[(df.subset == s) & (df.method == mlabel)][metric].iloc[0] for _, s in subsets]
             ax.scatter(v, y + off, s=64, color=c, edgecolor=SURFACE, linewidth=2, zorder=3, label=mlabel)
         ax.set_xlim(-0.03, 1.03)
@@ -123,11 +125,11 @@ def coverage_figure(out):
     axes[0].set_yticks(y)
     axes[0].set_yticklabels(ylabels, color=INK2, fontsize=9)
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, fontsize=9,
+    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False, fontsize=9,
                labelcolor=INK2, bbox_to_anchor=(0.5, 1.02))
     fig.suptitle("ConforMix: walk-jump vs Boltz-2 diffusion on the same targets", color=INK, fontsize=12, y=1.1)
-    fig.text(0.5, -0.06, "Walk-jump (1000 steps) costs about as much as 10 diffusion samples. "
-             "Alternate-state differences at matched compute are within noise (4 vs 2 and 9 vs 5 targets).",
+    fig.text(0.5, -0.06, "Walk-jump (1000 steps) costs about as much as 10 diffusion samples; diffusion uses X-ray "
+             "conditioning (the boltz predict default), boltz-jump MD unless stated.",
              ha="center", color=INK2, fontsize=8.5)
     fig.tight_layout()
     fig.savefig(out, dpi=200, bbox_inches="tight", facecolor=SURFACE)
