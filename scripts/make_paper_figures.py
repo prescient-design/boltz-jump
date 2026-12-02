@@ -12,6 +12,8 @@ Panel letters are added where a figure has several panels.
     figures/paper/folding_from_coil.pdf  unguided runs from random coil vs native
     figures/paper/trpcage_{folding,unfolding}_strip.pdf, trpcage_rmsd.pdf
     figures/paper/abl_dfg.pdf            DFG distances of every Abl kinase sample
+    figures/paper/convergence.pdf        RMWD to MD vs number of samples (ATLAS, mdCATH)
+    figures/paper/convergence_nfe.pdf    the same vs network function evaluations
 
 The trpcage, folding_from_coil and abl_dfg panels reuse renders/tables written by
 trpcage_figures.py, folding_from_coil_figure.py and abl_dfg.py into figures/;
@@ -45,6 +47,7 @@ plt.rcParams.update({"font.size": 8, "axes.labelsize": 8, "axes.titlesize": 8, "
                      "xtick.labelsize": 7, "ytick.labelsize": 7, "pdf.fonttype": 42, "font.family": "DejaVu Sans"})
 INK, INK2, MUTED, SURFACE, GRID = "#0b0b0b", "#52514e", "#8a8984", "#ffffff", "#e6e5e0"
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
+LIGHT_BLUE, LIGHT_ORANGE = "#86b6ef", "#f4a582"  # lighter steps: same method, other seed / conditioning
 WIDTH = 7.0
 
 
@@ -225,6 +228,59 @@ def abl_dfg(out):
     save(fig, out)
 
 
+def load_convergence(subdir, ds):
+    """Per-target RMWD-vs-N tables (scripts/slurm/convergence.sh); <subdir>_method_md/ adds MD-conditioned diffusion."""
+    files = sorted((ROOT / "results_analysis" / subdir / ds).glob("*.csv"))
+    files += sorted((ROOT / "results_analysis" / f"{subdir}_method_md" / ds).glob("*.csv"))
+    d = pd.concat(pd.read_csv(f) for f in files)
+    complete = d.groupby("target")["model"].nunique()  # only proteins every model covers
+    return d[d.target.isin(complete[complete == d.model.nunique()].index)]
+
+
+CONVERGENCE_MODELS = [  # model, label, colour, NFE for n samples (None: not shown against NFE)
+    ("boltz2_jump_msa_d1", "Boltz-Jump (crystal seed)", BLUE, lambda n: n),
+    ("boltz2_jump_msa_no_init_d1", "Boltz-Jump (Boltz-2 seed)", LIGHT_BLUE, lambda n: 200 + n),
+    ("boltz2_full_msa", "Boltz-2 diffusion (X-ray cond.)", ORANGE, lambda n: 200 * n),
+    ("boltz2_full_msa_method_md", "Boltz-2 diffusion (MD cond.)", LIGHT_ORANGE, lambda n: 200 * n),
+    ("alphaflow_md_base", "AlphaFlow-MD", MUTED, None),
+    ("bioemu", "BioEmu", "#c3c2b7", None),
+]
+
+
+def convergence(out, nfe=False, subdir="convergence_seeded"):
+    """Median RMWD to the MD ensemble vs number of samples (or score-model evaluations)."""
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.4))
+    for ax, letter, (ds, title) in zip(axes, "ab", [("atlas_test", "ATLAS"), ("mdcath", "mdCATH, 320 K")]):
+        d = load_convergence(subdir, ds)
+        style(ax, grid="both")
+        for model, label, color, cost in CONVERGENCE_MODELS:
+            if model not in set(d.model) or (nfe and cost is None):
+                continue
+            q = d[d.model == model].groupby("n")["rmwd"].median()
+            x = [cost(n) for n in q.index] if nfe else q.index
+            ax.plot(x, q.values, color=color, lw=1.2, marker="o", ms=3.5, label=label, zorder=3)
+        ax.set_xscale("log")
+        if nfe:
+            ax.set_xticks([1, 10, 100, 1000, 10000])
+            ax.set_xticklabels(["1", "10", "100", "1,000", "10,000"])
+            ax.set_xlabel("score-model evaluations", color=INK2)
+        else:
+            ax.set_xticks([2, 5, 10, 20, 50, 100])
+            ax.set_xticklabels(["2", "5", "10", "20", "50", "100"])
+            ax.set_xlabel("number of samples", color=INK2)
+        ax.set_title(f"$\\bf{{({letter})}}$  {title} ({d.target.nunique()} proteins)", color=INK, loc="left")
+        w = d[d.n == d.n.max()].pivot(index="target", columns="model", values="rmwd")
+        print(f"{out.name} {ds}: at N={d.n.max()}, Boltz-Jump (crystal seed) has lower RMWD than "
+              + ", ".join(f"{m} on {(w['boltz2_jump_msa_d1'] < w[m]).sum()}/{len(w)}"
+                          for m in ("boltz2_full_msa", "boltz2_full_msa_method_md") if m in w))
+    axes[0].set_ylabel("RMWD to MD (Å)", color=INK2)
+    h_, l_ = axes[0].get_legend_handles_labels()
+    fig.legend(h_, l_, loc="upper center", ncol=3 if not nfe else 2, frameon=False, labelcolor=INK2,
+               bbox_to_anchor=(0.5, 1.13 if not nfe else 1.13))
+    fig.tight_layout()
+    save(fig, out)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hdx_dir", required=True)
@@ -239,6 +295,8 @@ def main():
     folding_from_coil(out / "folding_from_coil.pdf")
     trpcage(out, args.trpcage_runs)
     abl_dfg(out / "abl_dfg.pdf")
+    convergence(out / "convergence.pdf")
+    convergence(out / "convergence_nfe.pdf", nfe=True)
 
 
 if __name__ == "__main__":
