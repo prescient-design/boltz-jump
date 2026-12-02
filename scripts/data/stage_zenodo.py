@@ -49,6 +49,9 @@ MODELS = {
     "Boltz-2 Jump (MSA, delta=1), replicate 3": "boltz2_jump_msa_d1_rep2",
     "Boltz-2 Walk-Denoise (MSA, delta=1, 10 denoising steps)": "boltz2_walk_denoise_n10",
     "Boltz-2 Walk-Denoise (MSA, delta=1, 53 denoising steps)": "boltz2_walk_denoise_n53",
+    # method conditioning: boltz-jump defaults to MD, boltz predict to X-ray diffraction
+    "Boltz-2 Full MSA (MD method conditioning)": "boltz2_full_msa_method_md",
+    "Boltz-2 Jump (MSA, delta=1, X-ray method conditioning)": "boltz2_jump_msa_d1_method_xray",
 }
 
 DATASETS = {"atlas": ("atlas_test_msa", "atlas_test.txt", "ATLAS_MSA_DIR"),
@@ -102,6 +105,14 @@ def main():
                              "file": f"msa/{dataset}/{src.name}"})
 
     out.mkdir(parents=True, exist_ok=True)
+    # metric tables behind the paper's ensemble tables (scripts/eval/plot.py)
+    for dataset in DATASETS:
+        src = ROOT / "results_plots_dec2026" / dataset / "summary_table.csv"
+        if src.exists():
+            (out / "tables").mkdir(exist_ok=True)
+            shutil.copy2(src, out / "tables" / f"{dataset}_summary_table.csv")
+            rows.append({"dataset": dataset, "target": "", "model": "", "paper_column": "summary table",
+                         "file": f"tables/{dataset}_summary_table.csv"})
     with open(out / "manifest.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["dataset", "target", "model", "paper_column", "file"])
         w.writeheader()

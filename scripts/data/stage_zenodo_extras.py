@@ -7,6 +7,7 @@ one zip with its own README, manifest and checksums:
     hdx.zip                Start2Fold protection-factor benchmark
     folding.zip            Trp-cage, ubiquitin and protein G folding runs
     ligand_refinement.zip  Runs N' Poses and PoseBusters pose refinement
+    conformational_states.zip  ConforMix benchmark and Abl kinase DFG runs
 
 Only the runs behind reported numbers are included, and from each run only the
 denoised trajectory and its topology (<id>_model_0.xtc/.cif); the noisy
@@ -88,6 +89,77 @@ def sha256(path, chunk=1 << 20):
         while block := f.read(chunk):
             h.update(block)
     return h.hexdigest()
+
+
+def add_samples(s, pred_dir, name, rel_dir, note=""):
+    """Join independent diffusion samples <name>_model_<k>.cif into traj.xtc + system.cif."""
+    import mdtraj
+    cifs = sorted(glob.glob(f"{pred_dir}/{name}_model_*.cif"), key=lambda p: int(Path(p).stem.rsplit("_", 1)[1]))
+    if not cifs:
+        return 0
+    t = mdtraj.join([mdtraj.load(c) for c in cifs])
+    dst = s.root / rel_dir
+    dst.mkdir(parents=True, exist_ok=True)
+    t.save_xtc(str(dst / "traj.xtc"))
+    shutil.copy2(cifs[0], dst / "system.cif")  # topology: the first sample's own CIF
+    s.rows += [{"file": str(Path(rel_dir) / f), "note": note} for f in ("traj.xtc", "system.cif")]
+    return len(cifs)
+
+
+def stage_states(out, results_dir):
+    s = Section(out, "conformational_states")
+    cfx = ROOT / "conformix_benchmark"
+    subsets = ("domainmotion", "crypticpockets", "foldswitching", "membranetransporters")
+    for f in sorted((cfx / "eval_kabsch").glob("*/*.csv")):
+        if f.parent.name in ("diffusion_10", "diffusion_100", "msa_boltz2init_d2_1000", "msa_boltz2init_d2_1000_xray"):
+            s.add(f, Path("conformix/coverage") / f.parent.name / f.name)
+    for sub in subsets:
+        s.add(cfx / f"{sub}.csv", Path("conformix/datasets") / f"{sub}.csv")
+        s.add(cfx / f"{sub}_sequences.csv", Path("conformix/datasets") / f"{sub}_sequences.csv")
+    targets = set()
+    n = {"walkjump_md": 0, "walkjump_xray": 0, "diffusion": 0}
+    for tag, run in (("walkjump_md", "baseline"), ("walkjump_xray", "baseline_xray")):
+        for sub in subsets:
+            for xtc in sorted(glob.glob(str(results_dir / "conformix_diversity" / run / sub / "chain0"
+                                            / "boltz_jump_results_*" / "predictions" / "*" / "*_model_0.xtc"))):
+                name = Path(xtc).parent.name
+                if not (cfx / "eval_kabsch" / "msa_boltz2init_d2_1000_xray" / f"{sub}.csv").exists():
+                    continue
+                for f in (Path(xtc), Path(xtc).with_suffix(".cif")):
+                    s.add(f, Path("conformix") / tag / sub / name / f.name.replace(f"{name}_model_0", "traj")
+                          .replace("traj.cif", "system.cif"))
+                targets.add((sub, name))
+                n[tag] += 1
+    for sub, name in sorted(targets):
+        d = glob.glob(str(results_dir / "conformix_diffusion_100" / sub / f"boltz_results_*_{name}" / "predictions" / name))
+        if d and add_samples(s, d[0], name, Path("conformix/diffusion") / sub / name, "100 independent samples"):
+            n["diffusion"] += 1
+        s.add(ROOT / "configs" / "conformix_benchmark" / sub / f"{name}.yaml", Path("conformix/configs") / sub / f"{name}.yaml")
+        msa = ROOT / "conformix_msa" / f"{name}.csv"
+        if msa.exists():
+            s.add(msa, Path("conformix/msa") / msa.name)
+    print("conformix:", n)
+
+    abl = results_dir / "abl_kinase_states"
+    add_samples(s, glob.glob(str(abl / "boltz_results_*_abl_kinase" / "predictions" / "abl_kinase"))[0], "abl_kinase",
+                "abl_kinase/diffusion", "100 independent samples")
+    for start in ("6XR6", "6XR7"):
+        for xtc in glob.glob(str(abl / f"boltz_jump_results_*_from_{start}" / "predictions" / "*" / "*_model_0.xtc")):
+            for f in (Path(xtc), Path(xtc).with_suffix(".cif")):
+                s.add(f, Path(f"abl_kinase/walkjump_from_{start}") / f.name)
+        for run in sorted(glob.glob(str(results_dir / "abl_kinase_metad_centroid" / f"boltz_jump_results_*_from_{start}"))):
+            h = re.search(r"_h=([0-9.]+)_", run).group(1)
+            for xtc in glob.glob(f"{run}/predictions/*/*_model_0.xtc"):
+                for f in (Path(xtc), Path(xtc).with_suffix(".cif")):
+                    s.add(f, Path(f"abl_kinase/metad_centroid_h{h}_from_{start}") / f.name)
+    for f in sorted((ROOT / "configs" / "abl_kinase").glob("*.yaml")):
+        s.add(f, Path("abl_kinase/configs") / f.name)
+    for f in sorted((ROOT / "configs" / "abl_kinase" / "msa").glob("*")):
+        s.add(f, Path("abl_kinase/configs/msa") / f.name)
+    for code in ("6XR6", "6XR7"):
+        s.add(ROOT / "structures" / f"{code}.cif", Path("abl_kinase/structures") / f"{code}.cif")
+    s.add(ROOT / "figures" / "abl_kinase" / "abl_dfg.csv", "abl_kinase/abl_dfg.csv")
+    s.finish(STATES_README)
 
 
 def stage_hdx(out, hdx_dir):
@@ -270,13 +342,67 @@ conformers (see `scripts/docking/analyze_walkjump.py`).
 """
 
 
+STATES_README = """\
+# Boltz-Jump: conformational states (ConforMix benchmark, Abl kinase)
+
+Code: https://github.com/prescient-design/boltz-jump. Trajectories are
+`traj.xtc` with a `system.cif` topology (walk-jump: denoised frames; diffusion:
+independent samples, one per frame).
+
+## Method conditioning
+
+Boltz-2 is conditioned on the experimental method of the structure it generates.
+`boltz predict` uses X-ray diffraction when none is given; `boltz-jump` defaults to
+MD. Runs below are labelled accordingly.
+
+## ConforMix (`conformix/`)
+
+Datasets (`datasets/`) are the ConforMix benchmark sets (Richman et al. 2025):
+two reference states per protein and the RMSD between them.
+
+```
+diffusion/<subset>/<protein>/       Boltz-2 diffusion, 100 samples, X-ray conditioning
+                                    (the first 10 samples give the "10 samples" column)
+walkjump_md/<subset>/<protein>/     Boltz-Jump, MD conditioning
+walkjump_xray/<subset>/<protein>/   Boltz-Jump, X-ray conditioning
+coverage/<method>/<subset>.csv      closest-sample RMSD to each reference state, as a
+                                    fraction of the inter-state RMSD (best_frac, alt_frac)
+configs/, msa/                      inputs
+```
+
+Walk-jump: seeded from a Boltz-2 prediction (same conditioning as the walk),
+sigma = 2 A, delta = 2, friction 0.1, 1000 steps. Coverage at 50% is the fraction of
+proteins with best_frac (or alt_frac) <= 0.5; computed with
+`conformix_benchmark/scripts/eval_coverage_kabsch.py`. Reference structures are not
+redistributed (RCSB; `conformix_benchmark/scripts/download_refs.py`).
+
+## Abl kinase (`abl_kinase/`)
+
+Construct starting at Ser248 (isoform 1b numbering = construct position + 247);
+`structures/` holds the active (6XR6) and inactive I1 (6XR7) states.
+
+```
+diffusion/                          Boltz-2 diffusion, 100 samples (X-ray conditioning)
+walkjump_from_<pdb>/                Boltz-Jump from each crystal structure (MD conditioning,
+                                    sigma = 2 A, delta = 1, 1000 steps)
+metad_centroid_h<h>_from_<pdb>/     the same with well-tempered metadynamics (bias factor 10,
+                                    width 1 A, a hill every 10 steps, height h kT) on the
+                                    distances from the F401 ring centroid to the alphaC
+                                    C-alphas 307-311 and the beta3 C-alphas 289-291; 2000 steps
+abl_dfg.csv                         DFG distances D1 = M309 CA - F401 CZ and
+                                    D2 = K290 CA - F401 CZ of every sample (Modi & Dunbrack 2019)
+```
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hdx_dir", required=True)
     parser.add_argument("--docking_dir", required=True)
     parser.add_argument("--trpcage_dir", required=True)
     parser.add_argument("--out_dir", required=True)
-    parser.add_argument("--sections", nargs="+", default=["hdx", "folding", "ligand"])
+    parser.add_argument("--results_dir", help="RESULTS_DIR of the run scripts (conformational_states)")
+    parser.add_argument("--sections", nargs="+", default=["hdx", "folding", "ligand", "states"])
     args = parser.parse_args()
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -287,6 +413,8 @@ def main():
         stage_folding(out, hdx_dir, Path(args.trpcage_dir))
     if "ligand" in args.sections:
         stage_ligand(out, docking_dir)
+    if "states" in args.sections:
+        stage_states(out, Path(args.results_dir))
 
 
 if __name__ == "__main__":
