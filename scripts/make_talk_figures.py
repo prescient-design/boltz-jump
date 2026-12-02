@@ -34,6 +34,9 @@ ROOT = Path(__file__).resolve().parents[1]
 INK, INK2, MUTED, SURFACE, GRID = "#0b0b0b", "#52514e", "#8a8984", "#ffffff", "#e6e5e0"
 BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"  # categorical slots 1-4, in order
 LIGHT_BLUE = "#86b6ef"  # Boltz-Jump from a Boltz-2 seed: same method as BLUE, lighter step
+LIGHT_ORANGE = "#f4a582"  # Boltz-2 diffusion with MD method conditioning: same method as ORANGE, lighter step
+# summary tables from scripts/eval/plot.py; dec2026 adds Boltz-2 diffusion with --method md
+TABLES = ROOT / "results_plots_dec2026"
 
 
 def caption(fig, y, text, **kw):
@@ -62,16 +65,17 @@ METRICS = [("Weak contacts J", "Weak\ncontacts"), ("Transient contacts J", "Tran
 def ensembles(out):
     models = [("Boltz-2 Jump (MSA, δ=1)", "Boltz-Jump (crystal seed)", BLUE),
               ("Boltz-2 Jump (MSA, no init, δ=1)", "Boltz-Jump (Boltz-2 seed)", LIGHT_BLUE),
-              ("Boltz-2 Full MSA", "Boltz-2 diffusion", ORANGE),
+              ("Boltz-2 Full MSA", "Boltz-2 diffusion (X-ray cond.)", ORANGE),
+              ("Boltz-2 Full MSA (MD)", "Boltz-2 diffusion (MD cond.)", LIGHT_ORANGE),
               ("AlphaFlow MD Base", "AlphaFlow-MD", MUTED),
               ("BioEmu", "BioEmu", "#c3c2b7")]
     metrics = METRICS
     fig, axes = plt.subplots(1, 2, figsize=(15, 4.6), sharey=True, facecolor=SURFACE)
     for ax, (ds, title) in zip(axes, [("atlas", "ATLAS (40 proteins)"), ("mdcath", "mdCATH, 320 K (40 proteins)")]):
-        d = pd.read_csv(ROOT / "results_plots_nov2026" / ds / "summary_table.csv", index_col=0)
+        d = pd.read_csv(TABLES / ds / "summary_table.csv", index_col=0)
         style(ax)
         x = np.arange(len(metrics))
-        w = 0.16
+        w = 0.14
         for k, (row, label, color) in enumerate(models):
             vals = [d.loc[row, m] for m, _ in metrics]
             ax.bar(x + (k - (len(models) - 1) / 2) * w, vals, w * 0.92, color=color, label=label, zorder=2)
@@ -82,8 +86,8 @@ def ensembles(out):
     axes[0].set_ylabel("score (higher is better)", color=INK2)
     h, l = axes[0].get_legend_handles_labels()
     fig.legend(h, l, loc="upper center", ncol=3, frameon=False, fontsize=15, labelcolor=INK2, bbox_to_anchor=(0.5, 1.13))
-    caption(fig, -0.02, "Boltz-Jump: same pre-trained Boltz-2, no training; 5-10x faster than diffusion; seeded from the crystal or from Boltz-2's own prediction. "
-             "AlphaFlow-MD and BioEmu are trained on MD.", ha="center", color=INK2, fontsize=13)
+    caption(fig, -0.02, "Boltz-Jump: same pre-trained Boltz-2, no training; 5-10x faster than diffusion; seeded from the crystal or from Boltz-2's own prediction; "
+             "MD method conditioning (boltz-jump's default). AlphaFlow-MD and BioEmu are trained on MD.", ha="center", color=INK2, fontsize=13)
     fig.tight_layout()
     fig.savefig(out, dpi=200, bbox_inches="tight", facecolor=SURFACE)
     plt.close(fig)
@@ -98,7 +102,7 @@ def noised_seed(out):
     metrics = METRICS
     fig, axes = plt.subplots(1, 2, figsize=(14, 4.6), facecolor=SURFACE)
     for ax, (ds, title) in zip(axes, [("atlas", "ATLAS"), ("mdcath", "mdCATH, 320 K")]):
-        d = pd.read_csv(ROOT / "results_plots_nov2026" / ds / "summary_table.csv", index_col=0)
+        d = pd.read_csv(TABLES / ds / "summary_table.csv", index_col=0)
         style(ax)
         x = np.arange(len(metrics))
         w = 0.19
@@ -132,7 +136,7 @@ def walk_denoise(out):
     metrics = METRICS
     fig, axes = plt.subplots(1, 2, figsize=(14, 4.8), facecolor=SURFACE)
     for ax, (ds, title) in zip(axes, [("atlas", "ATLAS"), ("mdcath", "mdCATH, 320 K")]):
-        d = pd.read_csv(ROOT / "results_plots_nov2026" / ds / "summary_table.csv", index_col=0)
+        d = pd.read_csv(TABLES / ds / "summary_table.csv", index_col=0)
         style(ax)
         x = np.arange(len(metrics))
         w = 0.34
@@ -153,14 +157,22 @@ def walk_denoise(out):
     plt.close(fig)
 
 
+def load_convergence(subdir, ds):
+    """Per-target RMWD-vs-N tables; <subdir>_method_md/ holds the MD-conditioned diffusion runs."""
+    files = sorted((ROOT / "results_analysis" / subdir / ds).glob("*.csv"))
+    files += sorted((ROOT / "results_analysis" / f"{subdir}_method_md" / ds).glob("*.csv"))
+    return pd.concat(pd.read_csv(f) for f in files)
+
+
 def convergence(out, subdir="convergence_seeded"):
     models = [("boltz2_jump_msa_d1", "Boltz-Jump (crystal seed)", BLUE),
               ("boltz2_jump_msa_no_init_d1", "Boltz-Jump (Boltz-2 seed)", LIGHT_BLUE),
-              ("boltz2_full_msa", "Boltz-2 diffusion", ORANGE),
+              ("boltz2_full_msa", "Boltz-2 diffusion (X-ray cond.)", ORANGE),
+              ("boltz2_full_msa_method_md", "Boltz-2 diffusion (MD cond.)", LIGHT_ORANGE),
               ("alphaflow_md_base", "AlphaFlow-MD", MUTED), ("bioemu", "BioEmu", "#c3c2b7")]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.4), facecolor=SURFACE)
     for ax, (ds, title) in zip(axes, [("atlas_test", "ATLAS"), ("mdcath", "mdCATH, 320 K")]):
-        d = pd.concat(pd.read_csv(f) for f in sorted((ROOT / "results_analysis" / subdir / ds).glob("*.csv")))
+        d = load_convergence(subdir, ds)
         # Only targets every model covers, so the medians compare the same proteins.
         complete = d.groupby("target")["model"].nunique()
         d = d[d.target.isin(complete[complete == d.model.nunique()].index)]
@@ -171,10 +183,10 @@ def convergence(out, subdir="convergence_seeded"):
             q = d[d.model == model].groupby("n")["rmwd"].median()
             ax.plot(q.index, q.values, color=color, lw=2, marker="o", ms=8, label=label, zorder=3)
         w = d[d.n == d.n.max()].pivot(index="target", columns="model", values="rmwd")
-        wins = [f"{seed} seed {(w[m] < w['boltz2_full_msa']).sum()}/{len(w)}"
-                for m, seed in (("boltz2_jump_msa_d1", "crystal"), ("boltz2_jump_msa_no_init_d1", "Boltz-2")) if m in w]
-        ax.text(0.5, -0.24, f"N = {d.n.max()}, Boltz-Jump beats diffusion:\n" + ", ".join(wins), transform=ax.transAxes,
-                ha="center", va="top", color=INK2, fontsize=13)
+        wins = [f"{cond} {(w['boltz2_jump_msa_d1'] < w[m]).sum()}/{len(w)}"
+                for m, cond in (("boltz2_full_msa", "X-ray cond."), ("boltz2_full_msa_method_md", "MD cond.")) if m in w]
+        ax.text(0.5, -0.24, f"N = {d.n.max()}, Boltz-Jump (crystal seed) beats diffusion:\n" + ", ".join(wins),
+                transform=ax.transAxes, ha="center", va="top", color=INK2, fontsize=13)
         ax.set_xscale("log")
         ax.set_xticks([2, 5, 10, 20, 50, 100])
         ax.set_xticklabels(["2", "5", "10", "20", "50", "100"])
@@ -196,10 +208,11 @@ def convergence_nfe(out, subdir="convergence_seeded"):
     # (the jump reuses that step's denoised structure); the Boltz-2 seed adds one 200-step diffusion sample.
     models = [("boltz2_jump_msa_d1", "Boltz-Jump (crystal seed)", BLUE, lambda n: n),
               ("boltz2_jump_msa_no_init_d1", "Boltz-Jump (Boltz-2 seed)", LIGHT_BLUE, lambda n: 200 + n),
-              ("boltz2_full_msa", "Boltz-2 diffusion", ORANGE, lambda n: 200 * n)]
+              ("boltz2_full_msa", "Boltz-2 diffusion (X-ray cond.)", ORANGE, lambda n: 200 * n),
+              ("boltz2_full_msa_method_md", "Boltz-2 diffusion (MD cond.)", LIGHT_ORANGE, lambda n: 200 * n)]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.4), facecolor=SURFACE)
     for ax, (ds, title) in zip(axes, [("atlas_test", "ATLAS"), ("mdcath", "mdCATH, 320 K")]):
-        d = pd.concat(pd.read_csv(f) for f in sorted((ROOT / "results_analysis" / subdir / ds).glob("*.csv")))
+        d = load_convergence(subdir, ds)
         complete = d.groupby("target")["model"].nunique()
         d = d[d.target.isin(complete[complete == d.model.nunique()].index)]
         style(ax, grid="both")
@@ -213,7 +226,7 @@ def convergence_nfe(out, subdir="convergence_seeded"):
         ax.set_title(f"{title} ({d.target.nunique()} proteins)", color=INK, fontsize=18, loc="left")
     axes[0].set_ylabel("RMWD to MD (Å, lower is better)", color=INK2)
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", ncol=3, frameon=False, fontsize=15, labelcolor=INK2, bbox_to_anchor=(0.5, 1.07))
+    fig.legend(h, l, loc="upper center", ncol=2, frameon=False, fontsize=15, labelcolor=INK2, bbox_to_anchor=(0.5, 1.15))
     caption(fig, -0.03, "Points: 2-100 samples. Diffusion: 200 NFE/sample; "
              "walk-jump: 1/frame (+200 for a Boltz-2 seed).", ha="center", color=INK2, fontsize=13)
     fig.tight_layout()

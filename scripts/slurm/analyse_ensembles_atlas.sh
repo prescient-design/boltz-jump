@@ -61,6 +61,7 @@ MODELS=(
     "boltz2_jump_msa_d1_rep2"
     "boltz2_walk_denoise_n10"
     "boltz2_walk_denoise_n53"
+    "boltz2_full_msa_method_md"
 )
 
 # ===================================================================

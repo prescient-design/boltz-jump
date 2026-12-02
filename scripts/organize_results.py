@@ -23,6 +23,9 @@ EXPERIMENTS = [
     # --- Existing ---
     ("atlas_test_msa",               "atlas_test_msa",   "boltz2_full_msa",               "boltz_results_subsample_msa=False"),
     ("mdcath_msa",                   "mdcath_msa",       "boltz2_full_msa",               "boltz_results_subsample_msa=False"),
+    # Boltz-2 diffusion with MD method conditioning (--method md), as boltz-jump uses by default
+    ("atlas_test_msa_method_md",     "atlas_test_msa",   "boltz2_full_msa_method_md",     "boltz_results_subsample_msa=False"),
+    ("mdcath_msa_method_md",         "mdcath_msa",       "boltz2_full_msa_method_md",     "boltz_results_subsample_msa=False"),
     ("atlas_test_msa", "atlas_test_msa", "boltz2_msa_subsample_32", "boltz_results_subsample_msa=True_num_subsampled=32"),
     ("mdcath_msa", "mdcath_msa", "boltz2_msa_subsample_32", "boltz_results_subsample_msa=True_num_subsampled=32"),
     ("atlas_test_msa", "atlas_test_msa", "boltz2_msa_subsample_64", "boltz_results_subsample_msa=True_num_subsampled=64"),
