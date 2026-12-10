@@ -149,7 +149,7 @@ python scripts/eval/check_paper_tables.py --tex main.tex \
 
 ### Using our results
 
-The Zenodo archive (link to be added) contains the organized ensembles (`results_organized/`) for every
+The [Zenodo archive](https://zenodo.org/records/24715518) contains the organized ensembles (`results_organized/`) for every
 model in the paper, including AlphaFlow and BioEmu, and the per-target metrics
 (`results_analysis/`). Unpack it at the repository root and start from step 3.
 
