@@ -28,12 +28,13 @@ fi
 CONFIG_FILE=${CONFIG_FILES[$SLURM_ARRAY_TASK_ID]}
 NAME=$(basename "${CONFIG_FILE}" .yaml)
 SUBSET=$(basename "$(dirname "${CONFIG_FILE}")")
-OUT_DIR="${RESULTS_DIR}/conformix_diffusion_${DIFFUSION_SAMPLES:-100}/${SUBSET}"
+# Optional: METHOD=<name> sets Boltz-2's method conditioning (default x-ray diffraction); RUN_TAG=<suffix> separates outputs.
+OUT_DIR="${RESULTS_DIR}/conformix_diffusion_${DIFFUSION_SAMPLES:-100}${RUN_TAG:-}/${SUBSET}"
 mkdir -p "${OUT_DIR}"
 
 CMD="boltz predict ${CONFIG_FILE} --no_kernels --override --out_dir ${OUT_DIR} \
     --diffusion_samples ${DIFFUSION_SAMPLES:-100} --max_parallel_samples ${MAX_PARALLEL:-5} \
-    --output_format mmcif --seed ${SEED:-0}"
+    --output_format mmcif --seed ${SEED:-0}${METHOD:+ --method ${METHOD}}"
 echo "Running command: ${CMD}"
 LOG=$(mktemp)
 set -o pipefail   # otherwise the status below is tee's, not the command's

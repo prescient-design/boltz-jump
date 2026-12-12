@@ -240,8 +240,8 @@ def load_convergence(subdir, ds):
 CONVERGENCE_MODELS = [  # model, label, colour, NFE for n samples (None: not shown against NFE)
     ("boltz2_jump_msa_d1", "Boltz-Jump (crystal seed)", BLUE, lambda n: n),
     ("boltz2_jump_msa_no_init_d1", "Boltz-Jump (Boltz-2 seed)", LIGHT_BLUE, lambda n: 200 + n),
-    ("boltz2_full_msa", "Boltz-2 diffusion (X-ray cond.)", ORANGE, lambda n: 200 * n),
-    ("boltz2_full_msa_method_md", "Boltz-2 diffusion (MD cond.)", LIGHT_ORANGE, lambda n: 200 * n),
+    # main text: MD-conditioned diffusion only (same conditioning as Boltz-Jump); X-ray in the appendix tables
+    ("boltz2_full_msa_method_md", "Boltz-2 diffusion", ORANGE, lambda n: 200 * n),
     ("alphaflow_md_base", "AlphaFlow-MD", MUTED, None),
     ("bioemu", "BioEmu", "#c3c2b7", None),
 ]
