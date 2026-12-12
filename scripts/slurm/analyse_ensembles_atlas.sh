@@ -63,6 +63,8 @@ MODELS=(
     "boltz2_walk_denoise_n53"
     "boltz2_full_msa_method_md"
     "boltz2_jump_msa_d1_method_xray"
+    "boltz2_msa_subsample_32_method_md"
+    "boltz2_msa_subsample_64_method_md"
 )
 
 # ===================================================================

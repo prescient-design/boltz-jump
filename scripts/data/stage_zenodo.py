@@ -52,6 +52,8 @@ MODELS = {
     # method conditioning: boltz-jump defaults to MD, boltz predict to X-ray diffraction
     "Boltz-2 Full MSA (MD method conditioning)": "boltz2_full_msa_method_md",
     "Boltz-2 Jump (MSA, delta=1, X-ray method conditioning)": "boltz2_jump_msa_d1_method_xray",
+    "Boltz-2 MSA Subsample 32 (MD method conditioning)": "boltz2_msa_subsample_32_method_md",
+    "Boltz-2 MSA Subsample 64 (MD method conditioning)": "boltz2_msa_subsample_64_method_md",
 }
 
 DATASETS = {"atlas": ("atlas_test_msa", "atlas_test.txt", "ATLAS_MSA_DIR"),
