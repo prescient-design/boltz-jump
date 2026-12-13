@@ -149,6 +149,10 @@ def stage_states(out, results_dir):
         for xtc in glob.glob(str(abl / f"boltz_jump_results_*_from_{start}" / "predictions" / "*" / "*_model_0.xtc")):
             for f in (Path(xtc), Path(xtc).with_suffix(".cif")):
                 s.add(f, Path(f"abl_kinase/walkjump_from_{start}") / f.name)
+        for xtc in glob.glob(str(results_dir / "abl_kinase_states_method_xray" / f"boltz_jump_results_*_from_{start}"
+                                  / "predictions" / "*" / "*_model_0.xtc")):
+            for f in (Path(xtc), Path(xtc).with_suffix(".cif")):
+                s.add(f, Path(f"abl_kinase/walkjump_xray_from_{start}") / f.name)
         for run in sorted(glob.glob(str(results_dir / "abl_kinase_metad_centroid" / f"boltz_jump_results_*_from_{start}"))):
             h = re.search(r"_h=([0-9.]+)_", run).group(1)
             for xtc in glob.glob(f"{run}/predictions/*/*_model_0.xtc"):
@@ -161,7 +165,7 @@ def stage_states(out, results_dir):
     for code in ("6XR6", "6XR7"):
         s.add(ROOT / "structures" / f"{code}.cif", Path("abl_kinase/structures") / f"{code}.cif")
     s.add(ROOT / "figures" / "abl_kinase" / "abl_dfg.csv", "abl_kinase/abl_dfg.csv")  # diffusion rows: MD conditioning
-    s.add(ROOT / "figures" / "abl_kinase" / "abl_dfg_xray_diffusion.csv", "abl_kinase/abl_dfg_xray_diffusion.csv")
+    s.add(ROOT / "figures" / "abl_kinase" / "abl_dfg_xray.csv", "abl_kinase/abl_dfg_xray.csv")  # X-ray throughout
     s.finish(STATES_README)
 
 
@@ -388,14 +392,15 @@ Construct starting at Ser248 (isoform 1b numbering = construct position + 247);
 diffusion_md/, diffusion_xray/      Boltz-2 diffusion, 100 samples, MD / X-ray conditioning
 walkjump_from_<pdb>/                Boltz-Jump from each crystal structure (MD conditioning,
                                     sigma = 2 A, delta = 1, 1000 steps)
+walkjump_xray_from_<pdb>/           the same with X-ray conditioning
 metad_centroid_h<h>_from_<pdb>/     the same with well-tempered metadynamics (bias factor 10,
                                     width 1 A, a hill every 10 steps, height h kT) on the
                                     distances from the F401 ring centroid to the alphaC
                                     C-alphas 307-311 and the beta3 C-alphas 289-291; 2000 steps
 abl_dfg.csv                         DFG distances D1 = M309 CA - F401 CZ and
                                     D2 = K290 CA - F401 CZ of every sample (Modi & Dunbrack 2019);
-                                    diffusion rows from diffusion_md (abl_dfg_xray_diffusion.csv:
-                                    the same with diffusion_xray)
+                                    MD conditioning throughout (abl_dfg_xray.csv: X-ray
+                                    conditioning throughout, from diffusion_xray and walkjump_xray_*)
 ```
 """
 

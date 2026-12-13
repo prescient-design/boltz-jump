@@ -20,7 +20,7 @@ case $SLURM_ARRAY_TASK_ID in
   0) boltz predict configs/abl_kinase/abl_kinase.yaml --no_kernels --override \
        --out_dir "$OUT_DIR" --diffusion_samples 100 --max_parallel_samples 1 ${METHOD:+--method $METHOD} ;;
   1) boltz-jump predict configs/abl_kinase/abl_kinase_from_6XR6.yaml --no_kernels --override \
-       --out_dir "$OUT_DIR" --walk_jump_steps 1000 ;;
+       --out_dir "$OUT_DIR" --walk_jump_steps 1000 ${METHOD:+--method $METHOD} ;;
   2) boltz-jump predict configs/abl_kinase/abl_kinase_from_6XR7.yaml --no_kernels --override \
-       --out_dir "$OUT_DIR" --walk_jump_steps 1000 ;;
+       --out_dir "$OUT_DIR" --walk_jump_steps 1000 ${METHOD:+--method $METHOD} ;;
 esac
