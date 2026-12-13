@@ -339,8 +339,9 @@ of frame); start0 alone 12/81. Per-frame and per-target scores are in
 ## PoseBusters (`posebusters/`)
 
 Our MSA-conditioned Boltz-2 co-folding screen (`screen.csv`, `cofold_scores.csv`)
-gives 28 clean pose failures (`failures.csv`); their 5 co-folded samples are in
-`cofold/` and seed the walk-jump runs. 16/28 reach < 2 A (oracle). Crystal
+gives 30 clean pose failures (`failures.csv`) among the 424 entries that fit in GPU
+memory (4 complexes of 2,800-5,300 residues do not); their co-folded samples are in
+`cofold/` and seed the walk-jump runs. 16/30 reach < 2 A (oracle). Crystal
 structures: PoseBusters benchmark, https://zenodo.org/records/8278563.
 
 Note: one-step-denoised side chains at sigma = 4 A have rough geometry; the
