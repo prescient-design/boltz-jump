@@ -142,7 +142,9 @@ def stage_states(out, results_dir):
 
     abl = results_dir / "abl_kinase_states"
     add_samples(s, glob.glob(str(abl / "boltz_results_*_abl_kinase" / "predictions" / "abl_kinase"))[0], "abl_kinase",
-                "abl_kinase/diffusion", "100 independent samples")
+                "abl_kinase/diffusion_xray", "100 independent samples, X-ray conditioning")
+    add_samples(s, glob.glob(str(results_dir / "abl_kinase_states_method_md" / "boltz_results_*_abl_kinase" / "predictions"
+                                 / "abl_kinase"))[0], "abl_kinase", "abl_kinase/diffusion_md", "100 independent samples, MD conditioning")
     for start in ("6XR6", "6XR7"):
         for xtc in glob.glob(str(abl / f"boltz_jump_results_*_from_{start}" / "predictions" / "*" / "*_model_0.xtc")):
             for f in (Path(xtc), Path(xtc).with_suffix(".cif")):
@@ -158,7 +160,8 @@ def stage_states(out, results_dir):
         s.add(f, Path("abl_kinase/configs/msa") / f.name)
     for code in ("6XR6", "6XR7"):
         s.add(ROOT / "structures" / f"{code}.cif", Path("abl_kinase/structures") / f"{code}.cif")
-    s.add(ROOT / "figures" / "abl_kinase" / "abl_dfg.csv", "abl_kinase/abl_dfg.csv")
+    s.add(ROOT / "figures" / "abl_kinase" / "abl_dfg.csv", "abl_kinase/abl_dfg.csv")  # diffusion rows: MD conditioning
+    s.add(ROOT / "figures" / "abl_kinase" / "abl_dfg_xray_diffusion.csv", "abl_kinase/abl_dfg_xray_diffusion.csv")
     s.finish(STATES_README)
 
 
@@ -382,7 +385,7 @@ Construct starting at Ser248 (isoform 1b numbering = construct position + 247);
 `structures/` holds the active (6XR6) and inactive I1 (6XR7) states.
 
 ```
-diffusion/                          Boltz-2 diffusion, 100 samples (X-ray conditioning)
+diffusion_md/, diffusion_xray/      Boltz-2 diffusion, 100 samples, MD / X-ray conditioning
 walkjump_from_<pdb>/                Boltz-Jump from each crystal structure (MD conditioning,
                                     sigma = 2 A, delta = 1, 1000 steps)
 metad_centroid_h<h>_from_<pdb>/     the same with well-tempered metadynamics (bias factor 10,
@@ -390,7 +393,9 @@ metad_centroid_h<h>_from_<pdb>/     the same with well-tempered metadynamics (bi
                                     distances from the F401 ring centroid to the alphaC
                                     C-alphas 307-311 and the beta3 C-alphas 289-291; 2000 steps
 abl_dfg.csv                         DFG distances D1 = M309 CA - F401 CZ and
-                                    D2 = K290 CA - F401 CZ of every sample (Modi & Dunbrack 2019)
+                                    D2 = K290 CA - F401 CZ of every sample (Modi & Dunbrack 2019);
+                                    diffusion rows from diffusion_md (abl_dfg_xray_diffusion.csv:
+                                    the same with diffusion_xray)
 ```
 """
 
