@@ -54,6 +54,7 @@ MODELS = {
     "Boltz-2 Jump (MSA, delta=1, X-ray method conditioning)": "boltz2_jump_msa_d1_method_xray",
     "Boltz-2 MSA Subsample 32 (MD method conditioning)": "boltz2_msa_subsample_32_method_md",
     "Boltz-2 MSA Subsample 64 (MD method conditioning)": "boltz2_msa_subsample_64_method_md",
+    "Boltz-2 Jump (MSA, Boltz-2 init, delta=1, 1000 frames)": "boltz2_jump_msa_no_init_d1_1000",
 }
 
 DATASETS = {"atlas": ("atlas_test_msa", "atlas_test.txt", "ATLAS_MSA_DIR"),
