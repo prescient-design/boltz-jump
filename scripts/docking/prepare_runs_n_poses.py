@@ -8,9 +8,9 @@ used.
 
 A system is a target ("clean pose failure") if, over all of the authors'
 Boltz-2 samples, the best ligand RMSD is > 2 A while the pocket is correct at
-that sample (lDDT-LP >= 0.7 and binding-site backbone RMSD <= 2 A), the best
-ligand RMSD is <= 7 A, it is a proper ligand, and the predicted structures
-contain a single ligand chain.
+that sample (lDDT-LP >= 0.7 and binding-site backbone RMSD <= 2 A), it is a
+proper ligand, and the predicted structures contain a single ligand chain. There
+is no cut on how far the best seed is from the crystal pose (MAX_BEST_RMSD_A).
 
 Walk-jump starts: the top-ranked sample, then farthest-point sampling of the
 pocket-aligned ligand centroid, up to --n_starts per target.
