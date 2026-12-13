@@ -12,6 +12,7 @@ Panel letters are added where a figure has several panels.
     figures/paper/folding_from_coil.pdf  unguided runs from random coil vs native
     figures/paper/trpcage_{folding,unfolding}_strip.pdf, trpcage_rmsd.pdf
     figures/paper/abl_dfg.pdf            DFG distances of every Abl kinase sample
+    figures/paper/abl_dfg_conditioning.pdf  the same with diffusion under X-ray and under MD conditioning
     figures/paper/convergence.pdf        RMWD to MD vs number of samples (ATLAS, mdCATH)
     figures/paper/convergence_nfe.pdf    the same vs network function evaluations
 
@@ -228,6 +229,34 @@ def abl_dfg(out):
     save(fig, out)
 
 
+def abl_dfg_conditioning(out):
+    """DFG distances: Boltz-2 diffusion with X-ray and with MD method conditioning, and both walk-jump chains."""
+    md_ = pd.read_csv(ROOT / "figures" / "abl_kinase" / "abl_dfg.csv")  # diffusion rows: MD conditioning
+    xr = pd.read_csv(ROOT / "figures" / "abl_kinase" / "abl_dfg_xray_diffusion.csv")  # diffusion rows: X-ray
+    sets = [(xr, "Boltz-2 diffusion", "Boltz-2 diffusion, X-ray cond.", LIGHT_ORANGE, 12, 0.9),
+            (md_, "Boltz-2 diffusion", "Boltz-2 diffusion, MD cond.", ORANGE, 12, 0.9),
+            (md_, "Boltz-Jump from active", "Boltz-Jump from active", BLUE, 3, 0.4),
+            (md_, "Boltz-Jump from inactive", "Boltz-Jump from inactive", AQUA, 3, 0.4)]
+    fig, axes = plt.subplots(1, 4, figsize=(WIDTH, 2.15), sharex=True, sharey=True)
+    for ax, letter, (df, key, title, color, size, alpha) in zip(axes, "abcd", sets):
+        style(ax, grid="both")
+        g = df[df.set == key]
+        ax.scatter(g.D1, g.D2, s=size, color=color, alpha=alpha, lw=0, zorder=3)
+        for label, marker in [("active (6XR6)", "*"), ("inactive I1 (6XR7)", "P")]:
+            r = df[df.set == label]
+            ax.scatter(r.D1, r.D2, s=50, marker=marker, color=INK, edgecolor=SURFACE, lw=0.6, zorder=5, label=label)
+        if key == "Boltz-2 diffusion":
+            ax.text(0.97, 0.04, f"DFG-in {int((g.D1 < 8).sum())}/{len(g)}", transform=ax.transAxes, ha="right",
+                    color=INK2, fontsize=6.5)
+        ax.set_title(f"$\\bf{{({letter})}}$ {title}", color=INK, loc="left", fontsize=6.5)
+        ax.set_xlabel("D1 (Å)", color=INK2)
+    axes[0].set_ylabel("D2 (Å)", color=INK2)
+    h_, l_ = axes[0].get_legend_handles_labels()
+    fig.legend(h_, l_, loc="upper center", ncol=2, frameon=False, labelcolor=INK2, bbox_to_anchor=(0.5, 1.1))
+    fig.tight_layout(w_pad=0.6)
+    save(fig, out)
+
+
 def load_convergence(subdir, ds):
     """Per-target RMWD-vs-N tables (scripts/slurm/convergence.sh); <subdir>_method_md/ adds MD-conditioned diffusion."""
     files = sorted((ROOT / "results_analysis" / subdir / ds).glob("*.csv"))
@@ -295,6 +324,7 @@ def main():
     folding_from_coil(out / "folding_from_coil.pdf")
     trpcage(out, args.trpcage_runs)
     abl_dfg(out / "abl_dfg.pdf")
+    abl_dfg_conditioning(out / "abl_dfg_conditioning.pdf")
     convergence(out / "convergence.pdf")
     convergence(out / "convergence_nfe.pdf", nfe=True)
 
