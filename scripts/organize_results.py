@@ -30,6 +30,9 @@ EXPERIMENTS = [
     ("mdcath_msa_method_md",     "mdcath_msa",     "boltz2_msa_subsample_32_method_md", "boltz_results_subsample_msa=True_num_subsampled=32"),
     ("atlas_test_msa_method_md", "atlas_test_msa", "boltz2_msa_subsample_64_method_md", "boltz_results_subsample_msa=True_num_subsampled=64"),
     ("mdcath_msa_method_md",     "mdcath_msa",     "boltz2_msa_subsample_64_method_md", "boltz_results_subsample_msa=True_num_subsampled=64"),
+    # Boltz-Jump from a Boltz-2 seed, 1000 frames (for RMWD-vs-compute curves beyond 100 frames)
+    ("atlas_test_msa_no_init_1000",  "atlas_test_msa",   "boltz2_jump_msa_no_init_d1_1000", "boltz_jump_results_s=2.0_d=1.0_f=0.1_"),
+    ("mdcath_msa_no_init_1000",      "mdcath_msa",       "boltz2_jump_msa_no_init_d1_1000", "boltz_jump_results_s=2.0_d=1.0_f=0.1_"),
     # Boltz-Jump with X-ray method conditioning (boltz-jump defaults to md)
     ("atlas_test_msa_method_xray",   "atlas_test_msa",   "boltz2_jump_msa_d1_method_xray", "boltz_jump_results_s=2.0_d=1.0_f=0.1_"),
     ("mdcath_msa_method_xray",       "mdcath_msa",       "boltz2_jump_msa_d1_method_xray", "boltz_jump_results_s=2.0_d=1.0_f=0.1_"),

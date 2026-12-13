@@ -237,6 +237,7 @@ def load_convergence(subdir, ds):
     """Per-target RMWD-vs-N tables (scripts/slurm/convergence.sh); <subdir>_method_md/ adds MD-conditioned diffusion."""
     files = sorted((ROOT / "results_analysis" / subdir / ds).glob("*.csv"))
     files += sorted((ROOT / "results_analysis" / f"{subdir}_method_md" / ds).glob("*.csv"))
+    files += sorted((ROOT / "results_analysis" / f"{subdir}_jump1000" / ds).glob("*.csv"))  # 1000-frame Boltz-2-seed chains
     d = pd.concat(pd.read_csv(f) for f in files)
     complete = d.groupby("target")["model"].nunique()  # only proteins every model covers
     return d[d.target.isin(complete[complete == d.model.nunique()].index)]
@@ -244,7 +245,7 @@ def load_convergence(subdir, ds):
 
 CONVERGENCE_MODELS = [  # model, label, colour, NFE for n samples (None: not shown against NFE)
     ("boltz2_jump_msa_d1", "Boltz-Jump (crystal seed)", BLUE, lambda n: n),
-    ("boltz2_jump_msa_no_init_d1", "Boltz-Jump (Boltz-2 seed)", LIGHT_BLUE, lambda n: 200 + n),
+    ("boltz2_jump_msa_no_init_d1_1000", "Boltz-Jump (Boltz-2 seed)", LIGHT_BLUE, lambda n: 200 + n),  # 1000-frame chains
     # main text: MD-conditioned diffusion only (same conditioning as Boltz-Jump); X-ray in the appendix tables
     ("boltz2_full_msa_method_md", "Boltz-2 diffusion", ORANGE, lambda n: 200 * n),
     ("alphaflow_md_base", "AlphaFlow-MD", MUTED, None),
@@ -274,8 +275,8 @@ def convergence(out, nfe=False, subdir="convergence_seeded"):
             ax.set_xticklabels(["2", "5", "10", "20", "50", "100"])
             ax.set_xlabel("number of samples", color=INK2)
         ax.set_title(f"$\\bf{{({letter})}}$  {title} ({d.target.nunique()} proteins)", color=INK, loc="left")
-        w = d[d.n == d.n.max()].pivot(index="target", columns="model", values="rmwd")
-        print(f"{out.name} {ds}: at N={d.n.max()}, Boltz-Jump (crystal seed) has lower RMWD than "
+        w = d[d.n == 100].pivot(index="target", columns="model", values="rmwd")
+        print(f"{out.name} {ds}: at N=100, Boltz-Jump (crystal seed) has lower RMWD than "
               + ", ".join(f"{m} on {(w['boltz2_jump_msa_d1'] < w[m]).sum()}/{len(w)}"
                           for m in ("boltz2_full_msa", "boltz2_full_msa_method_md") if m in w))
     axes[0].set_ylabel("RMWD to MD (Å)", color=INK2)
