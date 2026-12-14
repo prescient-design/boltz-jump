@@ -7,6 +7,7 @@ as PDF, and without titles or caption text (those belong in the LaTeX caption).
 Panel letters are added where a figure has several panels.
 
     figures/paper/hdx.pdf                Start2Fold STRONG > MEDIUM AUC per protein, crystal vs ensemble
+    figures/paper/hdx_per_amide.pdf      the same per amide: crystal vs ensemble ln P, coloured by HDX class
     figures/paper/ligand_refinement.pdf  ligand RMSD CDFs, seed vs walk-jump: (a) Runs N' Poses, (b) PoseBusters
     figures/paper/guidance_sweep.pdf     native contacts Q vs step at several guidance weights
     figures/paper/folding_from_coil.pdf  unguided runs from random coil vs native
@@ -101,6 +102,43 @@ def hdx(out, hdx_dir):
         ax.set_title(f"$\\bf{{({letter})}}$  {label}", color=INK, loc="left")
         ax.set_xlabel("AUC, crystal structure", color=INK2)
     axes[0].set_ylabel("AUC, ensemble", color=INK2)
+    fig.tight_layout()
+    save(fig, out)
+
+
+def hdx_per_amide(out):
+    """Each labelled amide: Best-Vendruscolo ln P from the crystal structure (x) and the ensemble (y).
+
+    Reads figures/paper/hdx_per_amide.csv (STRONG/MEDIUM amides of the 21 proteins in hdx.pdf)."""
+    d = pd.read_csv(ROOT / "figures" / "paper" / "hdx_per_amide.csv")
+
+    def auc(x, y):
+        return float((x[:, None] > y[None]).mean() + 0.5 * (x[:, None] == y[None]).mean())
+
+    fig, axes = plt.subplots(1, 2, figsize=(WIDTH * 0.66, 2.5), sharex=True, sharey=True)
+    rng = np.random.default_rng(0)
+    for ax, letter, (col, title) in zip(axes, "ab", [("wj", "Boltz-Jump"), ("repel", "Boltz-Jump + RMSD diversity")]):
+        style(ax, grid="both")
+        lim = (-0.5, max(d.static.max(), d[col].max()) + 0.5)
+        ax.plot(lim, lim, color=MUTED, lw=0.6, zorder=1)
+        for label, color in [("MEDIUM", ORANGE), ("STRONG", BLUE)]:
+            g = d[d.label == label]
+            x = g.static + rng.uniform(-0.12, 0.12, len(g))  # crystal ln P is discrete: small jitter for visibility
+            ax.scatter(x, g[col], s=4, color=color, alpha=0.45, lw=0, zorder=3, label=f"{label} ({len(g)})")
+        s_, m_ = d[d.label == "STRONG"], d[d.label == "MEDIUM"]
+        ax.text(0.97, 0.04, f"pooled AUC {auc(s_.static.values, m_.static.values):.3f} → "
+                f"{auc(s_[col].values, m_[col].values):.3f}", transform=ax.transAxes, ha="right", color=INK2, fontsize=6.5)
+        ax.set_xlim(*lim)
+        ax.set_ylim(*lim)
+        ax.set_aspect("equal")
+        ax.set_title(f"$\\bf{{({letter})}}$  {title}", color=INK, loc="left")
+        ax.set_xlabel("ln P, crystal structure", color=INK2)
+    axes[0].set_ylabel("ln P, ensemble", color=INK2)
+    h_, l_ = axes[0].get_legend_handles_labels()
+    leg = fig.legend(h_, l_, loc="upper center", ncol=2, frameon=False, labelcolor=INK2, bbox_to_anchor=(0.5, 1.08),
+                     markerscale=2.5)
+    for hnd in leg.legend_handles:
+        hnd.set_alpha(1)
     fig.tight_layout()
     save(fig, out)
 
@@ -296,6 +334,7 @@ def main():
     out = ROOT / "figures" / "paper"
     out.mkdir(parents=True, exist_ok=True)
     hdx(out / "hdx.pdf", args.hdx_dir)
+    hdx_per_amide(out / "hdx_per_amide.pdf")
     ligand(out / "ligand_refinement.pdf", args.docking_dir)
     guidance_sweep(out / "guidance_sweep.pdf", args.hdx_dir)
     folding_from_coil(out / "folding_from_coil.pdf")
