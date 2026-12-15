@@ -53,6 +53,8 @@ def dfg(t):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", required=True, help="output directory of scripts/slurm/abl_kinase_state_preference.sh")
+    parser.add_argument("--diffusion_runs", help="run directory of the diffusion samples (default: --runs), "
+                        "e.g. the --method md rerun")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     runs = Path(args.runs)
@@ -66,7 +68,8 @@ def main():
             / f"abl_kinase_from_{code}" / f"abl_kinase_from_{code}_model_0"
         d1, d2 = dfg(md.load(f"{pred}.xtc", top=f"{pred}.cif"))
         rows += [{"set": label, "frame": i, "D1": a, "D2": b} for i, (a, b) in enumerate(zip(d1, d2))]
-    cifs = sorted(glob.glob(str(runs / "boltz_results_*_abl_kinase" / "predictions" / "abl_kinase" / "*_model_*.cif")))
+    diff_runs = Path(args.diffusion_runs) if args.diffusion_runs else runs
+    cifs = sorted(glob.glob(str(diff_runs / "boltz_results_*_abl_kinase" / "predictions" / "abl_kinase" / "*_model_*.cif")))
     for i, f in enumerate(cifs):
         d1, d2 = dfg(md.load(f))
         rows.append({"set": "Boltz-2 diffusion", "frame": i, "D1": d1[0], "D2": d2[0]})

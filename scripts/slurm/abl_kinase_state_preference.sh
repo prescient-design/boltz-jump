@@ -12,14 +12,15 @@
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
 [ -f .env ] && { set -a; source .env; set +a; }
 source .venv/bin/activate
-OUT_DIR="${RESULTS_DIR}/abl_kinase_states"
+# Optional: METHOD=<name> sets Boltz-2's method conditioning (boltz predict default x-ray, boltz-jump md); RUN_TAG=<suffix>.
+OUT_DIR="${RESULTS_DIR}/abl_kinase_states${RUN_TAG:-}"
 mkdir -p "$OUT_DIR"
 
 case $SLURM_ARRAY_TASK_ID in
   0) boltz predict configs/abl_kinase/abl_kinase.yaml --no_kernels --override \
-       --out_dir "$OUT_DIR" --diffusion_samples 100 --max_parallel_samples 1 ;;
+       --out_dir "$OUT_DIR" --diffusion_samples 100 --max_parallel_samples 1 ${METHOD:+--method $METHOD} ;;
   1) boltz-jump predict configs/abl_kinase/abl_kinase_from_6XR6.yaml --no_kernels --override \
-       --out_dir "$OUT_DIR" --walk_jump_steps 1000 ;;
+       --out_dir "$OUT_DIR" --walk_jump_steps 1000 ${METHOD:+--method $METHOD} ;;
   2) boltz-jump predict configs/abl_kinase/abl_kinase_from_6XR7.yaml --no_kernels --override \
-       --out_dir "$OUT_DIR" --walk_jump_steps 1000 ;;
+       --out_dir "$OUT_DIR" --walk_jump_steps 1000 ${METHOD:+--method $METHOD} ;;
 esac

@@ -41,11 +41,12 @@ CONFIG_BASENAME=$(basename "${CONFIG_FILE}" .yaml)
 echo "Processing config ${SLURM_ARRAY_TASK_ID}/${TOTAL_CONFIGS}: ${CONFIG_FILE}"
 
 # Run boltz-jump predict for this specific config
-CMD="boltz-jump predict ${CONFIG_FILE} --no_kernels --override --walk_jump_steps 100 --out_dir ${OUT_DIR}"
+CMD="boltz-jump predict ${CONFIG_FILE} --no_kernels --override --walk_jump_steps ${STEPS:-100} --out_dir ${OUT_DIR}"
 echo "Running command: ${CMD}"
 
 # Run the command
 # Optional: SEED=<int> makes the run reproducible; RUN_TAG=<suffix> writes to a separate results directory.
+# STEPS=<int> sets the number of walk-jump steps (frames), default 100.
 [ -n "${SEED:-}" ] && CMD="${CMD} --seed ${SEED}"
 if ${CMD}; then
     echo "Successfully processed ${CONFIG_BASENAME}"

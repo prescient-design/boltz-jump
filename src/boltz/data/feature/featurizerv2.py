@@ -664,7 +664,7 @@ def process_token_features(  # noqa: C901, PLR0915, PLR0912
             (
                 "x-ray diffraction"
                 if override_method is None
-                else override_method.lower()
+                else override_method.lower().replace("_", " ")  # x-ray_diffraction == "x-ray diffraction"
             )
         ]
     )

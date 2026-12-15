@@ -93,6 +93,8 @@ def main():
     parser.add_argument("--predictions_dir", required=True)
     parser.add_argument("--sizes", type=int, nargs="+", default=[2, 5, 10, 20, 50, 100])
     parser.add_argument("--seeded_atoms_only", action="store_true")
+    parser.add_argument("--models", nargs="+", default=MODELS,
+                        help="models to score (results do not depend on which others are included)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
@@ -103,7 +105,7 @@ def main():
     md_sample = md[rng.randint(0, md.n_frames, 1000)]
 
     rows = []
-    for model in MODELS:
+    for model in args.models:
         d = Path(args.predictions_dir) / args.name / model
         if not (d / "traj.xtc").exists():
             continue

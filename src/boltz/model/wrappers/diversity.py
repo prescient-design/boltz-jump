@@ -28,6 +28,14 @@ is added to the walk's score, so the chain is pushed away from the centres.
   so the bias does not prescribe which contacts form first -- unlike per-residue
   restraints, which pull every residue towards its own target position.
 
+- ``metad_dist``: well-tempered metadynamics on a few distances between atoms or
+  atom-group centroids s(x) = (|x_A1 - x_B1|, ..., |x_AK - x_BK|) (for example the
+  DFG distances of a kinase; centroids spread the force over many atoms, which keeps
+  single atoms from being pulled out of the structure), U(x) = sum_k h_k exp(-|s(x) - s_k|^2 / (2 w^2)) with hills deposited at
+  the visited s_k. Unlike the RMSD hills, h is the height of a hill for the whole
+  system, since only the atoms in the distances feel the bias. The bias flattens
+  the basin the chain is in, along s only, without naming a target state.
+
 RMSD is computed after optimal superposition over the atoms in ``atom_mask``.
 The rotation is treated as a constant when differentiating; this is exact,
 because at the optimal rotation the derivative of RMSD with respect to the
@@ -108,6 +116,89 @@ class RMSDHills:
 
 
 @dataclass
+class DistanceHills:
+    """Well-tempered metadynamics on distances between atom groups (see module docstring)."""
+
+    w_a: torch.Tensor  # [K, n_atoms] averaging weights of the first group of each distance
+    w_b: torch.Tensor  # [K, n_atoms] same, second group
+    height: float  # kT per hill, whole system
+    width: float  # Angstrom, in distance space
+    deposit_every: int = 20
+    bias_factor: float = 0.0  # <= 1: plain metadynamics
+    centres: list = field(default_factory=list)
+    heights: list = field(default_factory=list)
+    step: int = 0
+
+    def cv(self, x):
+        """Distances between group centroids, [..., K]."""
+        diff = torch.einsum("ka,...ai->...ki", (self.w_a - self.w_b).to(x), x)
+        return torch.linalg.norm(diff, dim=-1)
+
+    def energy(self, x, mask=None):
+        if not self.centres:
+            return x.new_zeros(x.shape[:-2])
+        s = self.cv(x)
+        c = torch.stack(self.centres).to(x)  # [n_hills, K]
+        h = torch.tensor(self.heights, device=x.device, dtype=x.dtype)
+        d2 = ((s[..., None, :] - c) ** 2).sum(-1)  # [..., n_hills]
+        return (h * torch.exp(-d2 / (2 * self.width**2))).sum(-1)
+
+    def gradient(self, x, mask=None):
+        if not self.centres:
+            return torch.zeros_like(x)
+        with torch.enable_grad():
+            xg = x.detach().to(torch.promote_types(x.dtype, torch.float32)).requires_grad_(True)
+            (g,) = torch.autograd.grad(self.energy(xg).sum(), xg)
+        return g.to(x.dtype)
+
+    def maybe_deposit(self, x, mask=None):
+        self.step += 1
+        if self.step % self.deposit_every:
+            return
+        x = x.detach().to(torch.promote_types(x.dtype, torch.float32))
+        h = self.height
+        if self.bias_factor > 1:
+            with torch.no_grad():
+                h = h * math.exp(-float(self.energy(x).max()) / (self.bias_factor - 1))
+        self.centres.append(self.cv(x)[0].clone())  # batch of one chain
+        self.heights.append(h)
+
+
+def resolve_atom_groups(spec, feats):
+    """Group weights for "group-group,..." distances.
+
+    A group is ``res[..res]:ATOM[+ATOM...]``: 1-based residue positions in the first
+    chain (a single residue or an inclusive range) and atom names; the distance is
+    between group centroids. E.g. ``62:CA-154:CZ`` (two atoms) or
+    ``60..64:CA-154:CG+CD1+CD2+CE1+CE2+CZ`` (helix C-alphas to a ring centroid).
+    """
+    names = feats["ref_atom_name_chars"][0].argmax(-1)  # [atoms, 4], chars encoded as ord(c) - 32
+    names = ["".join(chr(int(c) + 32) for c in row if int(c) > 0) for row in names]
+    atom_token = feats["atom_to_token"][0].float().argmax(-1)
+    first_chain = (feats["asym_id"][0] == feats["asym_id"][0][0]) & feats["token_pad_mask"][0].bool()
+    token_of_res = {int(r) + 1: t for t, r in enumerate(feats["residue_index"][0].tolist()) if first_chain[t]}
+    atom_mask = feats["atom_pad_mask"][0].bool()
+
+    def group(term):
+        res, atoms = term.strip().split(":")
+        lo, _, hi = res.partition("..")
+        idx = []
+        for r in range(int(lo), int(hi or lo) + 1):
+            for name in atoms.split("+"):
+                hits = [a for a in range(len(names))
+                        if atom_mask[a] and int(atom_token[a]) == token_of_res[r] and names[a] == name]
+                if len(hits) != 1:
+                    raise ValueError(f"atom {r}:{name} in {term!r}: {len(hits)} matches")
+                idx += hits
+        w = torch.zeros(len(names), device=atom_mask.device)
+        w[idx] = 1.0 / len(idx)
+        return w
+
+    pairs = [p.split("-") for p in spec.split(",")]
+    return torch.stack([group(a) for a, _ in pairs]), torch.stack([group(b) for _, b in pairs])
+
+
+@dataclass
 class NativeContactRatchet:
     """Ratchet on the fraction of native C-alpha contacts (see module docstring).
 
@@ -170,6 +261,13 @@ def build_bias(walk_jump_args, x_init, feats=None):
         ca_index = ca_index[feats["token_pad_mask"][0].bool()]
         return NativeContactRatchet(target_ca=target[ca_index], ca_index=ca_index,
                                     k=walk_jump_args["diversity_height"])
+    if mode == "metad_dist":
+        if not walk_jump_args.get("diversity_cv"):
+            raise ValueError("metad_dist needs --diversity_cv, e.g. '62:CA-154:CZ,43:CA-154:CZ'")
+        w_a, w_b = resolve_atom_groups(walk_jump_args["diversity_cv"], feats)
+        return DistanceHills(w_a=w_a, w_b=w_b, height=walk_jump_args["diversity_height"], width=walk_jump_args["diversity_width"],
+                             deposit_every=walk_jump_args.get("diversity_deposit_every", 20),
+                             bias_factor=walk_jump_args.get("diversity_bias_factor", 0.0))
     if mode not in ("seed", "metad"):
         raise ValueError(f"unknown diversity_mode {mode!r}")
     bias = RMSDHills(mode=mode, height=walk_jump_args["diversity_height"],
